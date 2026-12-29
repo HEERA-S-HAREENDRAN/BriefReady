@@ -1,9 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import RequestAnalysis from "./components/RequestAnalysis";
 
 export default function Home() {
   const [request, setRequest] = useState("");
+  const [step, setStep] = useState(1);
+
+function changeStep(nextStep: number) {
+  setStep(nextStep);
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
@@ -71,9 +78,21 @@ export default function Home() {
           </button>
         </div>
       </header>
+{step === 2 && (
+  <RequestAnalysis
+    request={request}
+    onBack={() => changeStep(1)}
+    onContinue={(details) => {
+      console.log("Brief details:", details);
+      alert("Details collected! Final brief coming next.");
+    }}
+  />
+)}
 
-      {/* Hero section */}
-      <section className="mx-auto max-w-4xl px-6 pb-6 pt-8">
+{step === 1 && (
+  <>
+    {/* Hero section */}
+    <section className="mx-auto max-w-4xl px-6 pb-6 pt-8">
 
         <div className="text-center">
           <span className="inline-block -rotate-3 rounded-md bg-[#EDE29A] px-4 py-2 text-sm font-semibold text-[#30362D]">
@@ -134,8 +153,9 @@ export default function Home() {
             </span>
 
             <button
-              disabled
-              title="Analysis will be connected later"
+              disabled={!request.trim()}
+onClick={() => changeStep(2)}
+title="Analyze your project request"
               className="rounded-lg border border-[#30362D] bg-[#B8C8A4] px-5 py-3 text-sm font-semibold text-[#30362D] disabled:cursor-not-allowed disabled:opacity-70"
             >
               Analyze request {"\u2197"}
@@ -206,6 +226,9 @@ export default function Home() {
 
         </div>
       </section>
+
+       </>
+      )}
 
       {/* Footer */}
       <footer className="mx-auto max-w-6xl border-t border-[var(--border)] px-6 py-6 text-center text-sm text-[var(--muted)]">
