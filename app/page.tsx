@@ -3,7 +3,14 @@
 
 import { useState, useEffect } from "react";
 import type { AnalysisResponse } from "@/lib/schema";
-import RequestAnalysis from "./components/RequestAnalysis";
+import AnalysisWorkspace from "./components/AnalysisWorkspace";
+import FinalBrief from "./components/FinalBrief";
+
+type BriefDetails = {
+  requirements: AnalysisResponse["confirmed"];
+  answers: Record<string, string>;
+  deliverables: AnalysisResponse["deliverables"];
+};
 
 export default function Home() {
   const [request, setRequest] = useState("");
@@ -11,6 +18,9 @@ export default function Home() {
   const [darkMode, setDarkMode] = useState(false);
   const [analysis, setAnalysis] =
     useState<AnalysisResponse | null>(null);
+  const [briefDetails, setBriefDetails] =
+    useState<BriefDetails | null>(null);
+  const [analysedRequest, setAnalysedRequest] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -25,8 +35,10 @@ export default function Home() {
   function toggleTheme() {
     const nextTheme = !darkMode;
     setDarkMode(nextTheme);
+
     document.documentElement.dataset.theme =
       nextTheme ? "dark" : "light";
+
     localStorage.setItem(
       "briefready-theme",
       nextTheme ? "dark" : "light"
@@ -41,9 +53,12 @@ export default function Home() {
   async function handleAnalyse() {
     if (!request.trim() || loading) return;
 
+    const submittedRequest = request;
+
     setLoading(true);
     setError("");
     setAnalysis(null);
+    setBriefDetails(null);
 
     try {
       const response = await fetch("/api/analyse", {
@@ -51,7 +66,9 @@ export default function Home() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ request }),
+        body: JSON.stringify({
+          request: submittedRequest,
+        }),
       });
 
       const data = await response.json();
@@ -60,6 +77,7 @@ export default function Home() {
         throw new Error(data.error || "Analysis failed.");
       }
 
+      setAnalysedRequest(submittedRequest);
       setAnalysis(data);
       changeStep(2);
     } catch (err) {
@@ -74,13 +92,13 @@ export default function Home() {
   }
 
   const example =
-    "I want to build a website for a small coffee shop with a cozy design, an online menu, and a table booking feature.";
+    "I want to build a modern event booking website where users can browse events and book tickets. It should support 500 users.";
 
   return (
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] transition-colors duration-300">
 
       {/* Navigation */}
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 print:hidden">
         <button
           onClick={() => changeStep(1)}
           className="flex items-center gap-3"
@@ -88,6 +106,7 @@ export default function Home() {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#30362D] text-xl text-[#EDE29A]">
             {"\u2733"}
           </span>
+
           <span className="text-xl font-bold tracking-tight">
             briefready.
           </span>
@@ -117,7 +136,7 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Homepage */}
+      {/* Stage 1: Describe */}
       {step === 1 && (
         <>
           <section className="mx-auto max-w-4xl px-5 pb-5 pt-5">
@@ -146,7 +165,9 @@ export default function Home() {
             <div
               className="mx-auto mt-6 max-w-3xl rounded-2xl border bg-[var(--surface)] p-4 sm:p-5"
               style={{
-                borderColor: darkMode ? "#59634F" : "#30362D",
+                borderColor: darkMode
+                  ? "#59634F"
+                  : "#30362D",
                 boxShadow: darkMode
                   ? "4px 4px 0px #151812"
                   : "4px 4px 0px #30362D",
@@ -169,7 +190,9 @@ export default function Home() {
                 id="request"
                 value={request}
                 disabled={loading}
-                onChange={(e) => setRequest(e.target.value)}
+                onChange={(e) =>
+                  setRequest(e.target.value)
+                }
                 placeholder="So basically, I want to make..."
                 className="mt-3 min-h-28 w-full resize-y rounded-md bg-transparent p-2 text-sm leading-relaxed text-[var(--foreground)] placeholder:text-[var(--muted)]"
               />
@@ -210,6 +233,19 @@ export default function Home() {
                 Try an example
               </button>
             </p>
+
+            {analysis &&
+              request === analysedRequest &&
+              !loading && (
+                <div className="mt-4 text-center">
+                  <button
+                    onClick={() => changeStep(2)}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium"
+                  >
+                    Resume previous scope →
+                  </button>
+                </div>
+              )}
           </section>
 
           {/* How it works */}
@@ -232,25 +268,33 @@ export default function Home() {
                 {
                   icon: "\u2733",
                   title: "Sort it.",
-                  description: "Clarify what really matters.",
+                  description:
+                    "Clarify what really matters.",
                   color: "#CFC4E7",
                 },
                 {
                   icon: "\u2713",
                   title: "Brief it.",
-                  description: "Get an actionable project brief.",
+                  description:
+                    "Get an actionable project brief.",
                   color: "#B8C8A4",
                 },
               ].map((item) => (
                 <div
                   key={item.title}
-                  style={{ backgroundColor: item.color }}
+                  style={{
+                    backgroundColor: item.color,
+                  }}
                   className="pastel-card rounded-xl border border-[#30362D] p-4 transition-transform hover:-translate-y-1"
                 >
-                  <span className="text-2xl">{item.icon}</span>
+                  <span className="text-2xl">
+                    {item.icon}
+                  </span>
+
                   <h2 className="mt-2 text-lg font-bold">
                     {item.title}
                   </h2>
+
                   <p className="mt-1 text-sm">
                     {item.description}
                   </p>
@@ -261,87 +305,41 @@ export default function Home() {
         </>
       )}
 
-      {/* Analysis screen */}
-      {step === 2 && (
-        <>
-          {analysis && (
-            <section className="mx-auto max-w-5xl px-5 pt-3">
-              <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  Backend response — sample data
-                </summary>
-
-                <p className="mt-2 text-xs text-[var(--muted)]">
-                  Development preview. These results are
-                  currently hardcoded and are not generated
-                  from your request.
-                </p>
-
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {[
-                    {
-                      title: "Confirmed requirements",
-                      items: analysis.confirmed,
-                    },
-                    {
-                      title: "Ambiguous requirements",
-                      items: analysis.ambiguous,
-                    },
-                    {
-                      title: "Missing information",
-                      items: analysis.missing,
-                    },
-                    {
-                      title: "Deliverables",
-                      items: analysis.deliverables,
-                    },
-                    {
-                      title: "Clarification questions",
-                      items: analysis.questions,
-                    },
-                  ].map((group) => (
-                    <div
-                      key={group.title}
-                      className="rounded-lg border border-[var(--border)] p-3"
-                    >
-                      <h3 className="mb-2 text-sm font-bold">
-                        {group.title}
-                      </h3>
-
-                      {group.items.map((item) => (
-                        <p
-                          key={item.id}
-                          className="mb-2 text-xs text-[var(--muted)]"
-                        >
-                          {"\u2022"} {item.text}
-                        </p>
-                      ))}
-
-                      {group.items.length === 0 && (
-                        <p className="text-xs text-[var(--muted)]">
-                          None
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </details>
-            </section>
-          )}
-
-          <RequestAnalysis
-            request={request}
+      {/* Stage 2: Refine */}
+      {analysis && (
+        <div
+          className={
+            step === 2 ? "print:hidden" : "hidden"
+          }
+        >
+          <AnalysisWorkspace
+            request={analysedRequest}
+            analysis={analysis}
             onBack={() => changeStep(1)}
             onContinue={(details) => {
-              console.log("Brief details:", details);
-              alert("Details collected! Final brief coming next.");
+              setBriefDetails(details);
+              changeStep(3);
             }}
           />
-        </>
+        </div>
+      )}
+
+      {/* Stage 3: Finalise */}
+      {analysis && briefDetails && (
+        <div className={step === 3 ? "" : "hidden"}>
+          <FinalBrief
+            request={analysedRequest}
+            analysis={analysis}
+            requirements={briefDetails.requirements}
+            answers={briefDetails.answers}
+            deliverables={briefDetails.deliverables}
+            onBack={() => changeStep(2)}
+          />
+        </div>
       )}
 
       {/* Footer */}
-      <footer className="mx-auto max-w-6xl border-t border-[var(--border)] px-6 py-4 text-center text-xs text-[var(--muted)]">
+      <footer className="mx-auto max-w-6xl border-t border-[var(--border)] px-6 py-4 text-center text-xs text-[var(--muted)] print:hidden">
         Goodbye ambiguity. Hello clarity. {"\u2733"}
       </footer>
     </main>
