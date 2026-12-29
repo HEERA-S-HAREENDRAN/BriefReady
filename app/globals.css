@@ -1,26 +1,118 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #F8F6EE;
+  --foreground: #30362D;
+  --surface: #FFFDF7;
+  --butter: #EDE29A;
+  --matcha: #B8C8A4;
+  --lilac: #CFC4E7;
+  --peach: #E6AB8B;
+  --accent: #748963;
+  --muted: #666C60;
+  --border: #D8D9CE;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-dm-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
+  margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+font-family: var(--font-dm-sans), sans-serif;
+  min-height: 100vh;
+}
+
+button,
+textarea,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button,
+a,
+textarea {
+  transition: all 0.2s ease;
+}
+
+::selection {
+  background: var(--matcha);
+  color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-space-grotesk), sans-serif;
+}
+
+/* Dark theme */
+
+[data-theme="dark"] {
+  --background: #242821;
+  --foreground: #F1EDE2;
+  --surface: #30362D;
+  --butter: #EDE29A;
+  --matcha: #B8C8A4;
+  --lilac: #CFC4E7;
+  --peach: #E6AB8B;
+  --accent: #B8C8A4;
+  --muted: #A5AD9E;
+  --border: #59634F;
+
+  color-scheme: dark;
+}
+
+body {
+  transition: background-color 0.25s ease,
+              color 0.25s ease;
+}
+
+/* Keep text readable on pastel cards */
+
+.pastel-card {
+  color: #30362D;
+}
+
+/* Respect reduced motion preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-theme="dark"] #how-it-works .grid > div {
+  color: #30362D;
+}
+
+[data-theme="dark"] label + span,
+[data-theme="dark"] button:disabled,
+[data-theme="dark"] main section > span {
+  color: #30362D;
 }
