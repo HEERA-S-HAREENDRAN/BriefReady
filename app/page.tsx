@@ -1,11 +1,11 @@
 "use client";
-
+import type { AnalysisResponse } from "@/lib/schema";
 import { useState, useEffect } from "react";
 
 export default function Home() {
   const [request, setRequest] = useState("");
   const [darkMode, setDarkMode] = useState(false);
-  const [analysis, setAnalysis] = useState(null);
+  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -190,7 +190,94 @@ export default function Home() {
           </button>
         </p>
       </section>
+      {/* Analysis Results */}
+{analysis && (
+  <section className="mx-auto max-w-4xl px-6 pb-12 pt-8">
+    <h2 className="text-2xl font-bold mb-5">
+      Your Project Analysis
+    </h2>
 
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+      <h3 className="text-xl font-semibold mb-4">
+        Confirmed Requirements
+      </h3>
+
+      {analysis.confirmed.map((item) => (
+        <div key={item.id} className="border-b border-[var(--border)] py-3">
+          <p className="font-medium">{item.text}</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {item.category} · Evidence: "{item.evidence}"
+          </p>
+        </div>
+      ))}
+    </div>
+        <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+      <h3 className="text-xl font-semibold mb-4">
+        Ambiguous Requirements
+      </h3>
+
+      {analysis.ambiguous.map((item) => (
+        <div key={item.id} className="border-b border-[var(--border)] py-3">
+          <p className="font-medium">{item.text}</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            Evidence: "{item.evidence}"
+          </p>
+          <p className="mt-2 text-sm">{item.reason}</p>
+          <p className="mt-2 text-sm font-medium">
+            Clarification: {item.question}
+          </p>
+        </div>
+      ))}
+    </div>
+        <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+      <h3 className="text-xl font-semibold mb-4">
+        Missing Information
+      </h3>
+
+      {analysis.missing.map((item) => (
+        <div key={item.id} className="border-b border-[var(--border)] py-3">
+          <p className="font-medium">{item.text}</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {item.category}
+          </p>
+          <p className="mt-2 text-sm">{item.reason}</p>
+          <p className="mt-2 text-sm font-medium">
+            Question: {item.question}
+          </p>
+        </div>
+      ))}
+    </div>
+        <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+      <h3 className="text-xl font-semibold mb-4">
+        Project Deliverables
+      </h3>
+
+      {analysis.deliverables.map((item) => (
+        <div key={item.id} className="border-b border-[var(--border)] py-3">
+          <p className="font-medium">{item.text}</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {item.category} · Source: {item.source}
+          </p>
+        </div>
+      ))}
+    </div>
+        <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+      <h3 className="text-xl font-semibold mb-4">
+        Questions for You
+      </h3>
+
+      {analysis.questions.map((item) => (
+        <div key={item.id} className="border-b border-[var(--border)] py-3">
+          <p className="font-medium">{item.text}</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            Importance: {item.importance}
+          </p>
+        </div>
+      ))}
+    </div>
+  </section>
+)}
+  
       {/* How it works */}
       <section
         id="how-it-works"
