@@ -5,7 +5,9 @@ import { useState, useEffect } from "react";
 export default function Home() {
   const [request, setRequest] = useState("");
   const [darkMode, setDarkMode] = useState(false);
-
+  const [analysis, setAnalysis] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   useEffect(() => {
     const savedTheme = localStorage.getItem("briefready-theme");
     const isDark = savedTheme === "dark";
@@ -30,6 +32,36 @@ export default function Home() {
       nextTheme ? "dark" : "light"
     );
   }
+
+  async function handleAnalyse() {
+  setLoading(true);
+  setError("");
+  setAnalysis(null);
+
+  try {
+    const response = await fetch("/api/analyse", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ request }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Analysis failed.");
+    }
+
+    setAnalysis(data);
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Something went wrong."
+    );
+  } finally {
+    setLoading(false);
+  }
+}
 
   const example =
     "I want to build a website for a small coffee shop with a cozy design, an online menu, and a table booking feature.";
@@ -134,15 +166,20 @@ export default function Home() {
             </span>
 
             <button
-              disabled
-              title="Analysis will be connected later"
-              className="rounded-lg border border-[#30362D] bg-[#B8C8A4] px-5 py-3 text-sm font-semibold text-[#30362D] disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              Analyze request {"\u2197"}
-            </button>
+  onClick={handleAnalyse}
+  disabled={loading || !request.trim()}
+  title="Analyse your project request"
+  className="rounded-lg border border-[#30362D] bg-[#B8C8A4] px-5 py-3 text-sm font-semibold text-[#30362D] disabled:cursor-not-allowed disabled:opacity-70"
+>
+  {loading ? "Analysing..." : "Analyze request ↗"}
+</button>
           </div>
         </div>
-
+        {error && (
+  <p className="mt-3 text-center text-sm text-red-500">
+    {error}
+  </p>
+)}
         <p className="mt-5 text-center text-sm text-[var(--muted)]">
           Not sure where to start?{" "}
           <button
