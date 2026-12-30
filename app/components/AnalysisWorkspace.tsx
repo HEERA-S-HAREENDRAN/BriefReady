@@ -135,33 +135,85 @@ export default function AnalysisWorkspace({
     );
   }
 
-  function getExampleOptions(text: string) {
-    const lower = text.toLowerCase();
+  
+function getExampleOptions(text: string) {
+  const lower = text.toLowerCase();
 
-    if (
-      (lower.includes("payment") || lower.includes("pay")) &&
-      (lower.includes("ticket") ||
-        lower.includes("online"))
-    ) {
-      return [
-        "Online payment",
-        "Pay at the venue",
-        "Both",
-      ];
-    }
-
-    if (
-      lower.includes("500") &&
-      lower.includes("user")
-    ) {
-      return [
-        "500 registered users",
-        "500 simultaneous users",
-      ];
-    }
-
-    return [];
+  if (lower.includes("payment") || lower.includes("pay")) {
+    return [
+      "Online payment",
+      "Pay at the venue",
+      "Both online and at the venue",
+      "Payment is not required",
+    ];
   }
+
+  if (lower.includes("user") || lower.includes("capacity")) {
+    return [
+      "Registered users",
+      "Simultaneous active users",
+      "Both registered and active users",
+      "Capacity is yet to be decided",
+    ];
+  }
+
+  if (lower.includes("login") || lower.includes("account") || lower.includes("authentication")) {
+    return [
+      "Email and password",
+      "Google sign-in",
+      "Both email and social sign-in",
+      "No account required",
+    ];
+  }
+
+  if (lower.includes("admin") || lower.includes("management")) {
+    return [
+      "Full admin dashboard",
+      "Basic management controls",
+      "Multiple administrator roles",
+      "No admin panel required",
+    ];
+  }
+
+  if (lower.includes("cancel") || lower.includes("refund")) {
+    return [
+      "Full cancellation and refund",
+      "Cancellation without refund",
+      "Partial refund based on timing",
+      "Cancellation policy to be decided",
+    ];
+  }
+
+  if (lower.includes("notification") || lower.includes("alert")) {
+    return [
+      "Email notifications",
+      "SMS notifications",
+      "In-app notifications",
+      "Multiple notification channels",
+    ];
+  }
+
+  if (lower.includes("platform") || lower.includes("device")) {
+    return [
+      "Web application",
+      "Mobile application",
+      "Both web and mobile",
+      "Platform to be decided",
+    ];
+  }
+
+  if (lower.includes("design") || lower.includes("interface")) {
+    return [
+      "Simple and minimal interface",
+      "Modern interactive interface",
+      "Customisable interface",
+      "Design to be decided",
+    ];
+  }
+
+  return [];
+}
+
 
   const options = question
     ? getExampleOptions(question.text)
