@@ -809,7 +809,7 @@ export default function FinalBrief({
           }`
       ),
       "Prepared with BriefReady.",
-      "Development preview. Analysis and user responses require verification before approval.",
+      "AI-generated working draft. Requirements and user responses require review before final approval.",
     ].join("\n\n");
   }
 
@@ -1003,7 +1003,7 @@ export default function FinalBrief({
         </div>
 
         <p className="mt-2 text-xs text-[var(--muted)]">
-          Version 0.1 | Development preview
+          Version 0.1 | Working draft
         </p>
       </div>
 
@@ -1260,7 +1260,7 @@ export default function FinalBrief({
               </div>
 
               <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
-                Development preview. Source analysis and
+                AI-generated working draft. Source analysis and
                 recorded responses must be verified
                 before formal project approval.
               </p>

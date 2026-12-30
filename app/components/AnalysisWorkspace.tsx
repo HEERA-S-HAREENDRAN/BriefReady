@@ -222,8 +222,7 @@ export default function AnalysisWorkspace({
         </p>
 
         <p className="mt-2 text-xs text-[var(--muted)]">
-          Development preview · Sample analysis, not live AI results
-        </p>
+AI-generated analysis · Review and refine your project scope        </p>
 
         {showRequest && (
           <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">

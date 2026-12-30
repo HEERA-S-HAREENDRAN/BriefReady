@@ -206,8 +206,7 @@ export default function Home() {
                   </motion.button>
                 ))}
               </div>
-              <p className="mt-3 text-xs text-[var(--muted)]">Development preview: analysis currently uses sample data. Use the event website example to test the full flow.</p>
-              {analysis && request === analysedRequest && !loading && (
+<p className="mt-3 text-xs text-[var(--muted)]">AI-powered analysis. Your decisions shape the final brief.</p>              {analysis && request === analysedRequest && !loading && (
                 <button onClick={() => changeStep(2)} className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium">Resume previous scope →</button>
               )}
             </motion.div>
