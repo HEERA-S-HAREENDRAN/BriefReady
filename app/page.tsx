@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useState, useEffect } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import type { AnalysisResponse } from "@/lib/schema";
 import AnalysisWorkspace from "./components/AnalysisWorkspace";
 import FinalBrief from "./components/FinalBrief";
@@ -13,6 +13,7 @@ type BriefDetails = {
 };
 
 export default function Home() {
+  const reducedMotion = useReducedMotion();
   const [request, setRequest] = useState("");
   const [step, setStep] = useState(1);
   const [darkMode, setDarkMode] = useState(false);
@@ -91,8 +92,17 @@ export default function Home() {
     }
   }
 
-  const example =
-    "I want to build a modern event booking website where users can browse events and book tickets. It should support 500 users.";
+  const examples = [
+    { label: "Event website", color: "#CFC4E7", text: "I want to build a modern event booking website where users can browse events and book tickets. It should support 500 users." },
+    { label: "Mobile app", color: "#B9CDE7", text: "I want to create a mobile app that helps students track their daily expenses." },
+    { label: "College project", color: "#EDE29A", text: "I need to build a student result analysis system with charts and reports." },
+    { label: "Business idea", color: "#E6AB8B", text: "I want to create an online platform for local businesses to showcase their products." },
+  ];
+  const enter = (delay = 0) => ({
+    initial: reducedMotion ? false : { opacity: 0, y: 16 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: reducedMotion ? 0 : 0.45, delay: reducedMotion ? 0 : delay },
+  });
 
   return (
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] transition-colors duration-300">
@@ -138,171 +148,88 @@ export default function Home() {
 
       {/* Stage 1: Describe */}
       {step === 1 && (
-        <>
-          <section className="mx-auto max-w-4xl px-5 pb-5 pt-5">
-            <div className="text-center">
-              <span className="inline-block -rotate-3 rounded-md bg-[#EDE29A] px-3 py-1.5 text-xs font-semibold text-[#30362D]">
-                less mess, more yes.
+        <div className="relative isolate overflow-hidden print:hidden" style={darkMode ? undefined : { background: "radial-gradient(ellipse at 5% 8%, #E6D9FA 0%, transparent 43%), radial-gradient(ellipse at 95% 12%, #FFF0B9 0%, transparent 42%), radial-gradient(ellipse at 8% 70%, #D6E9F8 0%, transparent 45%), radial-gradient(ellipse at 95% 65%, #FAD9CB 0%, transparent 44%), #FBF8F2" }}>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+            {[
+              { color: "#CFC4E7", position: "left-[3%] top-12", shape: "rounded-[38%]", rotate: -15 },
+              { color: "#EDE29A", position: "right-[4%] top-24", shape: "rounded-full", rotate: 12 },
+              { color: "#B9CDE7", position: "left-[8%] top-[420px]", shape: "rounded-full", rotate: 0 },
+              { color: "#E6AB8B", position: "right-[7%] top-[460px]", shape: "rounded-[35%]", rotate: 20 },
+            ].map((shape, i) => (
+              <motion.div key={i} className={`absolute hidden h-24 w-24 lg:block ${shape.position} ${shape.shape}`}
+                style={{ backgroundColor: shape.color, opacity: darkMode ? 0.13 : 0.85, rotate: shape.rotate }}
+                animate={reducedMotion ? { y: 0 } : { y: [0, -10, 0] }}
+                transition={reducedMotion ? { duration: 0 } : { duration: 5 + i, repeat: Infinity, ease: "easeInOut" }} />
+            ))}
+          </div>
+          <section className="mx-auto max-w-4xl px-5 pb-5 pt-6 sm:pt-8">
+            <motion.div {...enter()} className="text-center">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#CFC4E7] px-4 py-1.5 text-xs font-semibold text-[#30362D]">
+                <span aria-hidden="true">✳</span> From ideas to clarity
               </span>
-
-              <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
-                Make it make{" "}
-                <span className="text-[var(--accent)]">
-                  sense.
-                </span>
-                <span className="ml-2 text-[#C9896B]">
-                  {"\u2733"}
-                </span>
+              <h1 className="mt-5 text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
+                Make it make <span className="relative inline-block text-[var(--accent)]" style={darkMode ? undefined : { color: "#7256A0" }}>sense.<span aria-hidden="true" className="absolute -bottom-1 left-0 h-1.5 w-full rounded-full bg-[#EDE29A] opacity-100" /></span>
               </h1>
-
-              <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[var(--muted)] sm:text-base">
-                Turn a half-formed idea into a project brief
-                that is actually ready to use.
+              <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-[var(--muted)] sm:text-base">
+                Big ideas, messy requests, unfinished plans. Turn them into a clear project brief, one step at a time.
               </p>
-            </div>
-
-            {/* Request input */}
-            <div
-              className="mx-auto mt-6 max-w-3xl rounded-2xl border bg-[var(--surface)] p-4 sm:p-5"
-              style={{
-                borderColor: darkMode
-                  ? "#59634F"
-                  : "#30362D",
-                boxShadow: darkMode
-                  ? "4px 4px 0px #151812"
-                  : "4px 4px 0px #30362D",
-              }}
-            >
-              <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-                <label
-                  htmlFor="request"
-                  className="text-sm font-semibold"
-                >
-                  Your project request
-                </label>
-
-                <span className="rounded-md bg-[#EDE29A] px-3 py-1 text-xs font-medium text-[#30362D]">
-                  01 / 03
-                </span>
+            </motion.div>
+            <motion.div {...enter(0.12)} className="mx-auto mt-6 max-w-3xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm transition-shadow focus-within:shadow-md sm:p-6" style={darkMode ? undefined : { background: "#FFFDFC", borderColor: "#D9C8EC", boxShadow: "0 12px 40px #75609A18", borderTop: "4px solid #B8A1DE" }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="request" className="text-lg font-semibold">What are you working on?</label>
+                <span className="rounded-full bg-[#EDE29A] px-3 py-1 text-xs font-medium text-[#30362D]">01 / 03 · Describe</span>
               </div>
-
-              <textarea
-                id="request"
-                value={request}
-                disabled={loading}
-                onChange={(e) =>
-                  setRequest(e.target.value)
-                }
-                placeholder="So basically, I want to make..."
-                className="mt-3 min-h-28 w-full resize-y rounded-md bg-transparent p-2 text-sm leading-relaxed text-[var(--foreground)] placeholder:text-[var(--muted)]"
-              />
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
-                <span className="text-xs text-[var(--muted)]">
-                  {request.length} characters
-                </span>
-
-                <button
-                  onClick={handleAnalyse}
-                  disabled={loading || !request.trim()}
-                  className="rounded-lg border border-[#30362D] bg-[#B8C8A4] px-4 py-2.5 text-sm font-semibold text-[#30362D] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {loading
-                    ? "Analysing..."
-                    : "Analyze request \u2197"}
-                </button>
+              <p id="request-help" className="mt-2 text-xs leading-relaxed text-[var(--muted)]">Write in your own words. A rough idea is enough to get started.</p>
+              <textarea id="request" aria-describedby="request-help" value={request} disabled={loading}
+                onChange={(e) => setRequest(e.target.value)}
+                placeholder="I want to build..." style={darkMode ? undefined : { backgroundColor: "#F5EFFC", borderColor: "#DED0EF" }} className="mt-4 min-h-28 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 text-sm leading-relaxed text-[var(--foreground)] placeholder:text-[var(--muted)] focus:border-[var(--accent)]" />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-[var(--muted)]">{request.length} characters</span>
+                <motion.button whileHover={reducedMotion || loading || !request.trim() ? undefined : { y: -2 }} whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                  onClick={handleAnalyse} disabled={loading || !request.trim()} aria-busy={loading} style={darkMode ? undefined : { backgroundColor: "#BDA7E7", color: "#302344" }}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#B8C8A4] px-5 py-3 text-sm font-semibold text-[#30362D] disabled:cursor-not-allowed disabled:opacity-60">
+                  {loading && <motion.span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-[#30362D]/25 border-t-[#30362D]" animate={reducedMotion ? { rotate: 0 } : { rotate: 360 }} transition={{ duration: 0.9, repeat: reducedMotion ? 0 : Infinity, ease: "linear" }} />}
+                  {loading ? "Analysing request..." : "Analyse request →"}
+                </motion.button>
               </div>
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-3 text-center text-sm text-red-500"
-              >
-                {error}
-              </p>
-            )}
-
-            <p className="mt-4 text-center text-sm text-[var(--muted)]">
-              Not sure where to start?{" "}
-              <button
-                disabled={loading}
-                onClick={() => setRequest(example)}
-                className="font-semibold text-[var(--accent)] underline underline-offset-4"
-              >
-                Try an example
-              </button>
-            </p>
-
-            {analysis &&
-              request === analysedRequest &&
-              !loading && (
-                <div className="mt-4 text-center">
-                  <button
-                    onClick={() => changeStep(2)}
-                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium"
-                  >
-                    Resume previous scope →
-                  </button>
-                </div>
+              {error && <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>}
+            </motion.div>
+            <motion.div {...enter(0.22)} className="mx-auto mt-5 max-w-3xl text-center">
+              <p className="text-xs text-[var(--muted)]">Not sure where to start? Try an example.</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {examples.map((item) => (
+                  <motion.button key={item.label} disabled={loading} aria-pressed={request === item.text}
+                    whileHover={reducedMotion || loading ? undefined : { y: -3 }} whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+                    onClick={() => setRequest(item.text)} style={{ backgroundColor: darkMode ? item.color : ({ "Event website": "#DCC7FA", "Mobile app": "#C5E2F8", "College project": "#F9E49A", "Business idea": "#F8C6B3" }[item.label] || item.color) }}
+                    className={`rounded-full border px-4 py-2 text-xs font-medium text-[#30362D] disabled:opacity-60 ${request === item.text ? "border-[#30362D]" : "border-transparent"}`}>
+                    {item.label}{request === item.text ? " ✓" : ""}
+                  </motion.button>
+                ))}
+              </div>
+              <p className="mt-3 text-xs text-[var(--muted)]">Development preview: analysis currently uses sample data. Use the event website example to test the full flow.</p>
+              {analysis && request === analysedRequest && !loading && (
+                <button onClick={() => changeStep(2)} className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium">Resume previous scope →</button>
               )}
+            </motion.div>
           </section>
-
-          {/* How it works */}
-          <section
-            id="how-it-works"
-            className="mx-auto max-w-4xl px-5 pb-8 pt-4"
-          >
-            <p className="mb-4 text-center text-xs font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">
-              Three simple steps
-            </p>
-
-            <div className="grid gap-3 sm:grid-cols-3">
+          <motion.section {...enter(0.3)} id="how-it-works" className="mx-auto max-w-4xl px-5 pb-10 pt-7">
+            <h2 className="text-center text-xl font-bold">A little clarity goes a long way.</h2>
+            <p className="mt-2 text-center text-xs text-[var(--muted)]">Three simple steps, from first idea to project brief.</p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
               {[
-                {
-                  icon: "\u270E",
-                  title: "Share it.",
-                  description: "Start with a rough idea.",
-                  color: "#EDE29A",
-                },
-                {
-                  icon: "\u2733",
-                  title: "Sort it.",
-                  description:
-                    "Clarify what really matters.",
-                  color: "#CFC4E7",
-                },
-                {
-                  icon: "\u2713",
-                  title: "Brief it.",
-                  description:
-                    "Get an actionable project brief.",
-                  color: "#B8C8A4",
-                },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  style={{
-                    backgroundColor: item.color,
-                  }}
-                  className="pastel-card rounded-xl border border-[#30362D] p-4 transition-transform hover:-translate-y-1"
-                >
-                  <span className="text-2xl">
-                    {item.icon}
-                  </span>
-
-                  <h2 className="mt-2 text-lg font-bold">
-                    {item.title}
-                  </h2>
-
-                  <p className="mt-1 text-sm">
-                    {item.description}
-                  </p>
-                </div>
+                { icon: "✎", title: "Describe", description: "Start with your idea, however rough it is.", color: "#EDE29A" },
+                { icon: "✳", title: "Refine", description: "Review requirements and work through open decisions.", color: "#CFC4E7" },
+                { icon: "✓", title: "Finalise", description: "Review a structured brief ready to share.", color: "#B8C8A4" },
+              ].map((item, index) => (
+                <motion.div key={item.title} whileHover={reducedMotion ? undefined : { y: -4 }} style={{ backgroundColor: darkMode ? item.color : ["#F9E49A", "#DCC7FA", "#C9E4D2"][index] }} className="rounded-2xl p-5 text-[#30362D]">
+                  <div className="flex items-center justify-between"><span aria-hidden="true" className="text-2xl">{item.icon}</span><span className="text-xs font-medium opacity-70">0{index + 1}</span></div>
+                  <h3 className="mt-3 text-lg font-bold">{item.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed">{item.description}</p>
+                </motion.div>
               ))}
             </div>
-          </section>
-        </>
+          </motion.section>
+        </div>
       )}
 
       {/* Stage 2: Refine */}

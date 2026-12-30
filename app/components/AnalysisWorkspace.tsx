@@ -1,7 +1,7 @@
-
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { AnalysisResponse } from "@/lib/schema";
 
 type WorkspaceProps = {
@@ -31,6 +31,8 @@ export default function AnalysisWorkspace({
   onBack,
   onContinue,
 }: WorkspaceProps) {
+  const reduceMotion = useReducedMotion();
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [requirements, setRequirements] = useState(
     analysis.confirmed
   );
@@ -38,6 +40,9 @@ export default function AnalysisWorkspace({
     Record<string, string>
   >({});
   const [activeQuestion, setActiveQuestion] = useState(0);
+  const [advancing, setAdvancing] = useState(false);
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
   const [editing, setEditing] = useState(false);
   const [approved, setApproved] = useState<string[]>([]);
   const [tab, setTab] = useState("clarify");
@@ -50,7 +55,7 @@ export default function AnalysisWorkspace({
     ...analysis.questions.map((item) => ({
       id: item.id,
       text: item.text,
-      reason: "",
+      reason: [...analysis.ambiguous, ...analysis.missing].find((source) => source.id === item.relatedTo || source.question.trim().toLowerCase() === item.text.trim().toLowerCase())?.reason || "",
       importance: item.importance,
     })),
     ...[...analysis.ambiguous, ...analysis.missing]
@@ -110,7 +115,7 @@ export default function AnalysisWorkspace({
   );
 
   const panel =
-    "rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5";
+    "rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5";
 
   const input =
     "w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm focus:border-[var(--accent)]";
@@ -134,7 +139,7 @@ export default function AnalysisWorkspace({
     const lower = text.toLowerCase();
 
     if (
-      lower.includes("payment") &&
+      (lower.includes("payment") || lower.includes("pay")) &&
       (lower.includes("ticket") ||
         lower.includes("online"))
     ) {
@@ -164,6 +169,14 @@ export default function AnalysisWorkspace({
 
   return (
     <section className="mx-auto max-w-6xl px-4 pb-8 pt-2 sm:px-6">
+      <style jsx global>{`
+        @keyframes br-enter { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
+        .br-enter { animation: br-enter 240ms ease-out both; }
+        .br-action { transition: background-color 180ms, border-color 180ms, transform 180ms, box-shadow 180ms; }
+        .br-action:hover:not(:disabled) { transform: translateY(-1px); }
+        .br-action:active:not(:disabled) { transform: scale(.98); }
+        @media (prefers-reduced-motion: reduce) { .br-enter { animation: none; } .br-action { transition: none; transform: none !important; } }
+      `}</style>
       {/* Compact navigation */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
         <button
@@ -190,7 +203,7 @@ export default function AnalysisWorkspace({
       <div className="mb-4 mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Refine your scope.
+            Scope review
           </h1>
 
           <button
@@ -240,7 +253,7 @@ export default function AnalysisWorkspace({
               </button>
             </div>
 
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 divide-y divide-[var(--border)]">
               {requirements.map((item) => (
                 <div
                   key={item.id}
@@ -281,15 +294,18 @@ export default function AnalysisWorkspace({
                       </button>
                     </div>
                   ) : (
-                    <span
-                      title={`${item.text}\nOriginal evidence: ${item.evidence}`}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium"
-                    >
-                      <span className="text-[var(--accent)]">
-                        ✓
-                      </span>
-                      {shortLabel(item.text)}
-                    </span>
+                    <div className="py-2.5">
+                      <button type="button" aria-expanded={!!expanded[item.id]} onClick={() => setExpanded(prev => ({...prev, [item.id]: !prev[item.id]}))} className="w-full text-left cursor-pointer text-sm font-medium">
+                        <span className="mr-2" aria-hidden="true">{expanded[item.id] ? "−" : "+"}</span>
+                        <span className="mr-2 inline-block rounded bg-[#B8C8A4] px-2 py-1 text-xs text-[#30362D]">REQ-{String(requirements.indexOf(item)+1).padStart(3,"0")}</span>
+                        {shortLabel(item.text)}
+                      </button>
+                      <AnimatePresence initial={false}>{expanded[item.id] && <motion.div initial={{height:0, opacity:0}} animate={{height:"auto", opacity:1}} exit={{height:0, opacity:0}} transition={{duration:reduceMotion ? 0 : 0.3}} className="overflow-hidden"><div className="mt-2 border-l-2 border-[#B8C8A4] pl-3 text-xs leading-relaxed text-[var(--muted)]">
+                        <p>{item.text}</p><p className="mt-1">{item.category} · Priority: {item.priority || "Not specified"}</p>
+                        <p className="mt-2">Original evidence: {item.evidence || "Not supplied"}</p>
+                        {analysis.confirmed.find(r => r.id === item.id)?.text !== item.text && <p className="mt-1">Edited by user; evidence refers to the original requirement.</p>}
+                      </div>
+                    </motion.div>}</AnimatePresence></div>
                   )}
                 </div>
               ))}
@@ -303,7 +319,7 @@ export default function AnalysisWorkspace({
           </div>
 
           {/* Understated tabs */}
-          <div className="flex gap-5 border-b border-[var(--border)]">
+          <div className="relative grid grid-cols-3 border-b border-[var(--border)]">
             {[
               { id: "clarify", label: "Clarify" },
               { id: "deliverables", label: "Deliverables" },
@@ -312,21 +328,30 @@ export default function AnalysisWorkspace({
               <button
                 key={item.id}
                 aria-pressed={tab === item.id}
+                disabled={advancing}
                 onClick={() => setTab(item.id)}
                 className={`border-b-2 px-1 pb-2.5 pt-1 text-sm font-medium transition-colors ${
                   tab === item.id
-                    ? "border-[var(--accent)] text-[var(--foreground)]"
+                    ? "border-transparent text-[var(--foreground)]"
                     : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
                 }`}
               >
                 {item.label}
               </button>
             ))}
+            <span aria-hidden="true" className="absolute bottom-0 left-0 h-0.5 w-1/3 transition-[transform,background-color] duration-300 motion-reduce:transition-none" style={{transform: `translateX(${["clarify","deliverables","review"].indexOf(tab)*100}%)`, backgroundColor: tab === "clarify" ? "#CFC4E7" : tab === "deliverables" ? "#B9CDE7" : "#B8C8A4"}} />
           </div>
 
+          <div className="overflow-hidden">
+          <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={tab === "clarify" ? `clarify-${question?.id || "empty"}` : tab}
+            initial={{opacity:0, x:reduceMotion ? 0 : 40}}
+            animate={{opacity:1, x:0}}
+            exit={{opacity:0, x:reduceMotion ? 0 : -40}}
+            transition={{duration:reduceMotion ? 0 : 0.28, ease:"easeInOut"}}>
           {/* Clarification card */}
           {tab === "clarify" && (
-            <div className={panel}>
+            <div key={question?.id || "empty"} className={`${panel} border-t-4 border-t-[#CFC4E7]`}>
               {question ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -352,6 +377,7 @@ export default function AnalysisWorkspace({
                             ? "step"
                             : undefined
                         }
+                        disabled={advancing}
                         onClick={() =>
                           setActiveQuestion(index)
                         }
@@ -360,7 +386,7 @@ export default function AnalysisWorkspace({
                         <span
                           className={`block h-1.5 rounded-full transition-colors ${
                             index === activeQuestion
-                              ? "bg-[var(--accent)]"
+                              ? "bg-[#CFC4E7]"
                               : isResolved(item.id)
                                 ? "bg-[#B8C8A4]"
                                 : "bg-[var(--border)]"
@@ -396,22 +422,21 @@ export default function AnalysisWorkspace({
                         aria-pressed={
                           answers[question.id] === option
                         }
-                     onClick={() => {
-  updateAnswer(question.id, option);
-  setCustomOpen((previous) => ({
-    ...previous,
-    [question.id]: false,
-  }));
-
-  if (activeQuestion < questions.length - 1) {
-    setActiveQuestion(activeQuestion + 1);
-  } else {
-    setTab("review");
-  }
-}}
-                        className={`flex items-center gap-2.5 rounded-lg border px-3 py-3 text-left text-sm transition-colors ${
+                        disabled={advancing}
+                        onClick={() => {
+                          if (advancing) return;
+                          updateAnswer(question.id, option);
+                          setCustomOpen(previous => ({...previous, [question.id]: false}));
+                          setAdvancing(true);
+                          advanceTimer.current = setTimeout(() => {
+                            if (activeQuestion < questions.length - 1) setActiveQuestion(activeQuestion + 1);
+                            else setTab("review");
+                            setAdvancing(false);
+                          }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 280);
+                        }}
+                        className={`flex items-center gap-2.5 br-action rounded-lg border px-3 py-3 text-left text-sm ${
                           answers[question.id] === option
-                            ? "border-[var(--accent)] bg-[#B8C8A4] text-[#30362D]"
+                            ? "border-[#CFC4E7] bg-[#CFC4E7] text-[#30362D]"
                             : "border-[var(--border)] hover:border-[var(--accent)]"
                         }`}
                       >
@@ -483,7 +508,7 @@ export default function AnalysisWorkspace({
                   {/* Question navigation */}
                   <div className="mt-5 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
                     <button
-                      disabled={activeQuestion === 0}
+                      disabled={advancing || activeQuestion === 0}
                       onClick={() =>
                         setActiveQuestion(
                           activeQuestion - 1
@@ -495,6 +520,7 @@ export default function AnalysisWorkspace({
                     </button>
 
                     <button
+                      disabled={advancing}
                       onClick={() => {
                         if (
                           activeQuestion <
@@ -507,7 +533,7 @@ export default function AnalysisWorkspace({
                           setTab("review");
                         }
                       }}
-                      className="rounded-lg bg-[#B8C8A4] px-4 py-2.5 text-xs font-semibold text-[#30362D]"
+                      className="br-action rounded-lg bg-[#CFC4E7] px-4 py-2.5 text-xs font-semibold text-[#30362D]"
                     >
                       {activeQuestion <
                       questions.length - 1
@@ -531,7 +557,7 @@ export default function AnalysisWorkspace({
 
           {/* Deliverables */}
           {tab === "deliverables" && (
-            <div className={panel}>
+            <div className={`${panel} border-t-4 border-t-[#B9CDE7]`}>
               <h2 className="text-lg font-bold">
                 Project deliverables
               </h2>
@@ -594,7 +620,7 @@ export default function AnalysisWorkspace({
                           onClick={() =>
                             toggleApproval(item.id)
                           }
-                          className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                          className={`br-action rounded-lg border px-3 py-2 text-xs font-medium ${
                             approved.includes(item.id)
                               ? "border-[#B8C8A4] bg-[#B8C8A4] text-[#30362D]"
                               : "border-[var(--border)]"
@@ -614,7 +640,7 @@ export default function AnalysisWorkspace({
 
           {/* Review decisions */}
           {tab === "review" && (
-            <div className={panel}>
+            <div className={`${panel} border-t-4 border-t-[#B8C8A4]`}>
               <h2 className="text-lg font-bold">
                 Your decisions
               </h2>
@@ -673,6 +699,9 @@ export default function AnalysisWorkspace({
               )}
             </div>
           )}
+          </motion.div>
+          </AnimatePresence>
+          </div>
         </div>
 
         {/* Compact scope summary */}
@@ -682,24 +711,13 @@ export default function AnalysisWorkspace({
               Scope summary
             </h2>
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-2xl font-bold text-[var(--accent)]">
-                  {validRequirements.length}
-                </p>
-                <p className="text-xs text-[var(--muted)]">
-                  Requirements
-                </p>
-              </div>
-
-              <div>
-                <p className="text-2xl font-bold">
-                  {remaining}
-                </p>
-                <p className="text-xs text-[var(--muted)]">
-                  Open decisions
-                </p>
-              </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {[
+                {label:"Requirements", value:validRequirements.length, color:"#B8C8A4"},
+                {label:"Open decisions", value:remaining, color:"#CFC4E7"},
+                {label:"Ambiguous (source)", value:analysis.ambiguous.length, color:"#EDE29A"},
+                {label:"Missing (source)", value:analysis.missing.length, color:"#E6AB8B"},
+              ].map(item => <div key={item.label} className="rounded-md p-3 text-[#30362D]" style={{backgroundColor:item.color}}><p className="text-xl font-bold">{item.value}</p><p className="text-xs">{item.label}</p></div>)}
             </div>
 
             <div className="mt-4 border-t border-[var(--border)] pt-4">
@@ -713,17 +731,8 @@ export default function AnalysisWorkspace({
                 </span>
               </div>
 
-              <div className="mt-2 flex gap-1">
-                {questions.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`h-1.5 flex-1 rounded-full ${
-                      isResolved(item.id)
-                        ? "bg-[#B8C8A4]"
-                        : "bg-[var(--border)]"
-                    }`}
-                  />
-                ))}
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--border)]" role="progressbar" aria-label="Clarification responses recorded" aria-valuemin={0} aria-valuemax={questions.length || 1} aria-valuenow={resolved}>
+                <motion.div className="h-full rounded-full bg-[#CFC4E7]" initial={false} animate={{width: `${questions.length ? resolved / questions.length * 100 : 0}%`}} transition={{duration:reduceMotion ? 0 : 0.45}} />
               </div>
 
               <div className="mt-3 space-y-2 text-xs">
@@ -741,8 +750,8 @@ export default function AnalysisWorkspace({
                     {remaining === 0 ? "✓" : "○"}
                   </span>
                   {remaining === 0
-                    ? "No open decisions returned"
-                    : "Clarifications in progress"}
+                    ? "All returned questions answered"
+                    : "Clarification responses pending"}
                 </p>
 
                 <p className="text-[var(--muted)]">
@@ -754,10 +763,11 @@ export default function AnalysisWorkspace({
 
             <div className="mt-4 border-t border-[var(--border)] pt-4">
               <button
+                disabled={advancing}
                 onClick={() => setTab("deliverables")}
                 className="flex w-full items-center justify-between text-left text-sm font-semibold"
               >
-                <span>Deliverables</span>
+                <span className="rounded bg-[#B9CDE7] px-2 py-1 text-[#30362D]">Deliverables</span>
                 <span className="text-xs text-[var(--muted)]">
                   {deliverables.length} ↗
                 </span>
@@ -776,6 +786,7 @@ export default function AnalysisWorkspace({
             </div>
 
             <button
+              disabled={advancing}
               onClick={() => setTab("review")}
               className="mt-4 w-full rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
             >
@@ -783,6 +794,7 @@ export default function AnalysisWorkspace({
             </button>
 
             <button
+              disabled={advancing}
               onClick={() =>
                 onContinue({
                   requirements: validRequirements,
@@ -790,7 +802,7 @@ export default function AnalysisWorkspace({
                   deliverables,
                 })
               }
-              className="mt-2 w-full rounded-lg bg-[#B8C8A4] px-3 py-2.5 text-sm font-semibold text-[#30362D]"
+              className="br-action mt-2 w-full rounded-lg bg-[#B8C8A4] px-3 py-2.5 text-sm font-semibold text-[#30362D]"
             >
               {remaining > 0
                 ? "Generate draft brief"
