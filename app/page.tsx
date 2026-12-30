@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import type { AnalysisResponse } from "@/lib/schema";
 import AnalysisWorkspace from "./components/AnalysisWorkspace";
@@ -24,6 +24,22 @@ export default function Home() {
   const [analysedRequest, setAnalysedRequest] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (!loading) return;
+    const started = Date.now();
+    const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
+  const waitingMessages = [
+    "Looking at your project description.",
+    "Analysis includes requirements and open decisions.",
+    "The AI also checks the quality of its response.",
+    "Still working. Complex requests may take longer.",
+  ];
 
   useEffect(() => {
     const savedTheme = localStorage.getItem("briefready-theme");
@@ -52,7 +68,9 @@ export default function Home() {
   }
 
   async function handleAnalyse() {
-    if (!request.trim() || loading) return;
+    if (!request.trim() || inFlight.current) return;
+    inFlight.current = true;
+    setElapsed(0);
 
     const submittedRequest = request;
 
@@ -75,7 +93,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Analysis failed.");
+        throw new Error(response.status === 429 ? "The analysis service is busy. Please wait a moment and try again." : response.status >= 500 ? "We couldn’t complete the analysis. Please try again in a moment." : data.error || "Please check your request and try again.");
       }
 
       setAnalysedRequest(submittedRequest);
@@ -84,10 +102,11 @@ export default function Home() {
     } catch (err) {
       setError(
         err instanceof Error
-          ? err.message
+          ? err instanceof TypeError ? "Could not connect to the analysis service. Check your connection and try again." : err.message
           : "Something went wrong."
       );
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   }
@@ -181,7 +200,7 @@ export default function Home() {
               </div>
               <p id="request-help" className="mt-2 text-xs leading-relaxed text-[var(--muted)]">Write in your own words. A rough idea is enough to get started.</p>
               <textarea id="request" aria-describedby="request-help" value={request} disabled={loading}
-                onChange={(e) => setRequest(e.target.value)}
+                onChange={(e) => { setRequest(e.target.value); setError(""); }}
                 placeholder="I want to build..." style={darkMode ? undefined : { backgroundColor: "#F5EFFC", borderColor: "#DED0EF" }} className="mt-4 min-h-28 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 text-sm leading-relaxed text-[var(--foreground)] placeholder:text-[var(--muted)] focus:border-[var(--accent)]" />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <span className="text-xs text-[var(--muted)]">{request.length} characters</span>
@@ -192,7 +211,25 @@ export default function Home() {
                   {loading ? "Analysing request..." : "Analyse request →"}
                 </motion.button>
               </div>
-              {error && <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>}
+              {loading && (
+                <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4" role="status" aria-live="polite">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-semibold">Preparing your project analysis</span>
+                    <span className="text-xs tabular-nums text-[var(--muted)]" aria-hidden="true">{elapsed}s</span>
+                  </div>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--border)]" aria-hidden="true">
+                    <motion.div className="h-full w-1/3 rounded-full bg-[#BDA7E7]" animate={reducedMotion ? { x: 0 } : { x: ["-100%", "300%"] }} transition={reducedMotion ? { duration: 0 } : { duration: 1.8, repeat: Infinity, ease: "easeInOut" }} />
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">{waitingMessages[Math.min(Math.floor(elapsed / 5), waitingMessages.length - 1)]}</p>
+                </div>
+              )}
+              {error && (
+                <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4">
+                  <p role="alert" className="text-sm font-medium">{error}</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">Your project description has been kept.</p>
+                  <button type="button" onClick={handleAnalyse} disabled={loading || !request.trim()} className="mt-3 rounded-lg bg-[#CFC4E7] px-4 py-2 text-xs font-semibold text-[#30362D] disabled:opacity-50">Try again</button>
+                </div>
+              )}
             </motion.div>
             <motion.div {...enter(0.22)} className="mx-auto mt-5 max-w-3xl text-center">
               <p className="text-xs text-[var(--muted)]">Not sure where to start? Try an example.</p>
@@ -200,13 +237,14 @@ export default function Home() {
                 {examples.map((item) => (
                   <motion.button key={item.label} disabled={loading} aria-pressed={request === item.text}
                     whileHover={reducedMotion || loading ? undefined : { y: -3 }} whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-                    onClick={() => setRequest(item.text)} style={{ backgroundColor: darkMode ? item.color : ({ "Event website": "#DCC7FA", "Mobile app": "#C5E2F8", "College project": "#F9E49A", "Business idea": "#F8C6B3" }[item.label] || item.color) }}
+                    onClick={() => { setRequest(item.text); setError(""); }} style={{ backgroundColor: darkMode ? item.color : ({ "Event website": "#DCC7FA", "Mobile app": "#C5E2F8", "College project": "#F9E49A", "Business idea": "#F8C6B3" }[item.label] || item.color) }}
                     className={`rounded-full border px-4 py-2 text-xs font-medium text-[#30362D] disabled:opacity-60 ${request === item.text ? "border-[#30362D]" : "border-transparent"}`}>
                     {item.label}{request === item.text ? " ✓" : ""}
                   </motion.button>
                 ))}
               </div>
-<p className="mt-3 text-xs text-[var(--muted)]">AI-powered analysis. Your decisions shape the final brief.</p>              {analysis && request === analysedRequest && !loading && (
+              <p className="mt-3 text-xs text-[var(--muted)]">AI-powered analysis. Your decisions shape the final brief.</p>
+              {analysis && request === analysedRequest && !loading && (
                 <button onClick={() => changeStep(2)} className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium">Resume previous scope →</button>
               )}
             </motion.div>
