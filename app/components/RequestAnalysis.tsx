@@ -138,7 +138,7 @@ export default function RequestAnalysis({
         </div>
 
         <h1 className="mt-8 text-4xl font-bold tracking-tight sm:text-5xl">
-          Let's fill in the{" "}
+          Let&apos;s fill in the{" "}
           <span className="text-[var(--accent)]">gaps.</span>
         </h1>
 
@@ -178,7 +178,7 @@ export default function RequestAnalysis({
           </span>
 
           <h2 className="mt-4 text-2xl font-bold">
-            Let's clarify
+            Let&apos;s clarify
           </h2>
 
           <p className="mt-2 text-sm text-[var(--muted)]">
