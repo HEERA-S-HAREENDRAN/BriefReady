@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import type { AnalysisResponse } from "@/lib/schema";
 
@@ -122,12 +122,15 @@ export default function FinalBrief({
   onBack,
 }: FinalBriefProps) {
   const reducedMotion = useReducedMotion();
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const [title, setTitle] = useState("Untitled project");
   const [overview, setOverview] = useState(request);
   const [objectives, setObjectives] = useState("");
   const [constraints, setConstraints] = useState("");
   const [assumptions, setAssumptions] = useState("");
 
+  const [view, setView] = useState<"quick" | "full">("quick");
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
@@ -790,6 +793,7 @@ export default function FinalBrief({
   const visibleSectionKey = visibleSections.map((section) => section.id).join(",");
 
   useEffect(() => {
+    if (view !== "full") return;
     const paper = document.getElementById("brief-document");
     if (!paper) return;
     let frame = 0;
@@ -826,7 +830,38 @@ export default function FinalBrief({
       observer.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [visibleSectionKey, showAnalysis, analysisTab]);
+  }, [visibleSectionKey, showAnalysis, analysisTab, view]);
+
+  // Scroll only the navigation container, never the main document.
+  useEffect(() => {
+    if (view !== "full") return;
+    const sidebar = sidebarRef.current;
+    const nav = navRef.current;
+    if (!sidebar || !nav) return;
+    const revealActive = () => {
+      const button = nav.querySelector<HTMLElement>('[aria-current="location"]');
+      if (!button || !button.getClientRects().length) return;
+      const desktop = window.matchMedia("(min-width: 1024px)").matches;
+      const container = desktop ? sidebar : nav;
+      const bounds = container.getBoundingClientRect();
+      const item = button.getBoundingClientRect();
+      const start = desktop ? item.top - bounds.top : item.left - bounds.left;
+      const end = desktop ? item.bottom - bounds.top : item.right - bounds.left;
+      const size = desktop ? container.clientHeight : container.clientWidth;
+      const delta = start < 0 ? start - 4 : end > size ? end - size + 4 : 0;
+      if (delta) container.scrollBy({
+        top: desktop ? delta : 0,
+        left: desktop ? 0 : delta,
+        behavior: "instant",
+      });
+    };
+    const frame = window.requestAnimationFrame(revealActive);
+    window.addEventListener("resize", revealActive);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", revealActive);
+    };
+  }, [activeSection, view, visibleSectionKey]);
 
   function navigateToSection(id: string) {
     setActiveSection(id);
@@ -991,9 +1026,7 @@ export default function FinalBrief({
 
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() =>
-              setShowAnalysis(!showAnalysis)
-            }
+            onClick={() => { setView("full"); setShowAnalysis(view === "quick" || !showAnalysis); }}
             className={buttonClass}
           >
             {showAnalysis
@@ -1002,7 +1035,7 @@ export default function FinalBrief({
           </button>
 
           <button
-            onClick={() => setEditing(!editing)}
+            onClick={() => { setView("full"); setEditing(!editing); }}
             className={buttonClass}
           >
             {editing ? "Finish editing" : "Edit document"}
@@ -1012,7 +1045,7 @@ export default function FinalBrief({
             onClick={copyBrief}
             className="brief-copy rounded-xl px-4 py-2 text-sm font-semibold"
           >
-            {copied ? "Copied" : "Copy document"}
+            {copied ? "Copied" : "Copy full document"}
           </button>
 
           <button
@@ -1020,7 +1053,7 @@ export default function FinalBrief({
             disabled={editing}
             className={`${buttonClass} disabled:opacity-40`}
           >
-            Print / PDF
+            Full PDF
           </button>
         </div>
       </div>
@@ -1050,19 +1083,58 @@ export default function FinalBrief({
         </p>
       </div>
 
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div role="group" aria-label="Brief view" className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+          {([['quick', 'Quick brief'], ['full', 'Detailed document']] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={view === id} disabled={editing && id === 'quick'} onClick={() => setView(id)} className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-40 ${view === id ? 'brief-copy' : 'text-[var(--muted)]'}`}>{label}</button>
+          ))}
+        </div>
+        <p className="text-xs text-[var(--muted)]">{view === 'quick' ? 'Essentials at a glance' : 'Complete scope and source details'}</p>
+      </div>
+      {view === 'quick' && (
+        <motion.div initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : 0.2 }} className="mx-auto max-w-5xl space-y-4 print:hidden">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            {[[requirements.length, 'Requirements', '#C4D5B5'], [deliverables.length, 'Deliverables', '#C5DDF2'], [unresolved.length, 'Open decisions', '#F5E6A3']].map(([count, label, color]) => (
+              <div key={label} className="min-w-0 rounded-xl p-3 sm:p-4" style={{ backgroundColor: String(color), color: '#30362d' }}><p className="text-2xl font-bold">{count}</p><p className="break-words text-xs font-medium">{label}</p></div>
+            ))}
+          </div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
+            <h2 className="mb-2 text-sm font-semibold">Project overview</h2>
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{overview.trim() || 'Not yet specified.'}</p>
+            {objectives.trim() && <p className="mt-3 whitespace-pre-wrap break-words text-sm"><strong>Objectives: </strong>{objectives}</p>}
+            {constraints.trim() && <p className="mt-3 whitespace-pre-wrap break-words text-sm"><strong>Constraints: </strong>{constraints}</p>}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+              <h2 className="mb-3 font-semibold">What needs to be built</h2>
+              {requirements.length ? <ul className="space-y-2 text-sm">{requirements.map(item => <li key={item.id} className="flex items-start gap-2 break-words"><span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8ba577]"/><span className="min-w-0 break-words">{item.text}</span></li>)}</ul> : <EmptyText>No requirements recorded.</EmptyText>}
+            </div>
+            <div className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+              <h2 className="mb-3 font-semibold">Expected deliverables</h2>
+              {deliverables.length ? <ul className="space-y-2 text-sm">{deliverables.map(item => <li key={item.id} className="flex items-start gap-2"><span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8eafd1]"/><span className="min-w-0 break-words">{item.text}</span></li>)}</ul> : <EmptyText>No deliverables recorded.</EmptyText>}
+            </div>
+          </div>
+          {unresolved.length > 0 && <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" style={{ borderLeft: '4px solid #d6b75d' }}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Needs your attention</h2><button onClick={onBack} className="text-xs font-semibold text-[var(--accent)]">Review decisions</button></div>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">{unresolved.map(item => <li key={item.id} className="break-words">{item.text}</li>)}</ul>
+          </div>}
+          {resolved.length > 0 && <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"><summary className="cursor-pointer text-sm font-semibold">Recorded decisions ({resolved.length})</summary><p className="mt-2 text-xs text-[var(--muted)]">Responses recorded; review pending.</p><dl className="mt-3 space-y-3 text-sm">{resolved.map(item => <div key={item.id}><dt className="text-xs text-[var(--muted)]">{item.text}</dt><dd className="mt-1 break-words">{answers[item.id]}</dd></div>)}</dl></details>}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-2"><p className="text-xs text-[var(--muted)]">Working draft · Review before approval.</p><button onClick={() => setView('full')} className={buttonClass}>View detailed document →</button></div>
+        </motion.div>
+      )}
       {/* Document layout */}
-      <div className="grid items-start gap-6 lg:grid-cols-[210px_minmax(0,1fr)] print:block">
+      <div className={`${view === "quick" ? "hidden" : "grid"} items-start gap-6 lg:grid-cols-[210px_minmax(0,1fr)] print:!block`}>
 
         {/* Navigation sidebar */}
         <aside className="brief-sidebar min-w-0 rounded-2xl p-3 print:hidden lg:sticky lg:top-5">
 
-          <div className="lg:max-h-[85vh] lg:overflow-y-auto lg:pr-3">
+          <div ref={sidebarRef} className="min-w-0 lg:max-h-[85vh] lg:overflow-y-auto lg:overflow-x-hidden lg:pr-1">
 
             <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-[var(--muted)]">
               Document contents
             </p>
 
-            <nav aria-label="Document contents" className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible">
+            <nav ref={navRef} aria-label="Document contents" className="flex min-w-0 gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible">
               {visibleSections.map(
                 (section, index) => (
                   <button
@@ -1071,7 +1143,7 @@ export default function FinalBrief({
                       navigateToSection(section.id)
                     }
                     aria-current={activeSection === section.id ? "location" : undefined}
-                    className={`brief-nav relative isolate flex shrink-0 items-start gap-2 rounded-lg px-3 py-2.5 text-left text-xs leading-relaxed ${
+                    className={`brief-nav relative isolate flex shrink-0 items-start gap-2 rounded-lg px-2 py-2.5 text-left text-xs leading-relaxed lg:w-full lg:min-w-0 ${
                       activeSection === section.id
                         ? "border-l-2 border-[var(--accent)] bg-[var(--surface)] font-semibold"
                         : "border-l-2 border-transparent text-[var(--muted)] hover:bg-[var(--surface)]"
@@ -1085,7 +1157,7 @@ export default function FinalBrief({
                       )}
                     </span>
 
-                    <span>{section.title}</span>
+                    <span className="min-w-0 whitespace-normal break-words lg:flex-1">{section.title}</span>
                   </button>
                 )
               )}
@@ -1319,7 +1391,7 @@ export default function FinalBrief({
           .brief-hero p { color:#585060; }
           .brief-sidebar { background:var(--brief-panel); border:1px solid var(--border); }
           .brief-nav { transition: color .2s, transform .2s; }
-          .brief-nav:hover { transform:translateX(2px); }
+          .brief-nav:hover { background-color:var(--brief-lavender); }
           .brief-nav-highlight { position:absolute; inset:0; z-index:-1; border-radius:8px; background:var(--brief-lavender); }
           .brief-number { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; min-width:30px; padding:4px 6px; border-radius:7px; color:#30362d; }
           .brief-paper { box-shadow:0 8px 28px #7255a210; border-top:4px solid #b7a0df; }
