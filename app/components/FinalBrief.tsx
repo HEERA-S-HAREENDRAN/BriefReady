@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { useState, useEffect, type ReactNode } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import type { AnalysisResponse } from "@/lib/schema";
 
 type FinalBriefProps = {
@@ -121,6 +121,7 @@ export default function FinalBrief({
   deliverables,
   onBack,
 }: FinalBriefProps) {
+  const reducedMotion = useReducedMotion();
   const [title, setTitle] = useState("Untitled project");
   const [overview, setOverview] = useState(request);
   const [objectives, setObjectives] = useState("");
@@ -785,13 +786,55 @@ export default function FinalBrief({
     }
   );
 
+  // Track the visible document section without moving the page.
+  const visibleSectionKey = visibleSections.map((section) => section.id).join(",");
+
+  useEffect(() => {
+    const paper = document.getElementById("brief-document");
+    if (!paper) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (!paper.getClientRects().length || window.matchMedia("print").matches) return;
+      const elements = Array.from(paper.querySelectorAll<HTMLElement>(".brief-section"));
+      if (!elements.length) return;
+      const line = Math.min(100, window.innerHeight * 0.25);
+      let current = elements[0];
+      for (const element of elements) {
+        if (element.getBoundingClientRect().top <= line) current = element;
+        else break;
+      }
+      const root = document.documentElement;
+      if (window.scrollY > 0 && root.scrollHeight - window.innerHeight - window.scrollY <= 4) {
+        current = elements[elements.length - 1];
+      }
+      setActiveSection(current.id.replace(/^document-/, ""));
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    const observer = new ResizeObserver(schedule);
+    observer.observe(paper);
+    const workspace = paper.closest(".brief-workspace");
+    if (workspace) observer.observe(workspace);
+    schedule();
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [visibleSectionKey, showAnalysis, analysisTab]);
+
   function navigateToSection(id: string) {
     setActiveSection(id);
 
     document
       .getElementById(`document-${id}`)
       ?.scrollIntoView({
-        behavior: "smooth",
+        behavior: reducedMotion ? "instant" : "smooth",
         block: "start",
       });
   }
@@ -1019,7 +1062,7 @@ export default function FinalBrief({
               Document contents
             </p>
 
-            <nav className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible">
+            <nav aria-label="Document contents" className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible">
               {visibleSections.map(
                 (section, index) => (
                   <button
@@ -1034,7 +1077,7 @@ export default function FinalBrief({
                         : "border-l-2 border-transparent text-[var(--muted)] hover:bg-[var(--surface)]"
                     }`}
                   >
-                    {activeSection === section.id && <motion.span layoutId="brief-nav-highlight" className="brief-nav-highlight" transition={{ type: "spring", stiffness: 350, damping: 30 }} />}
+                    {activeSection === section.id && <motion.span layoutId="brief-nav-highlight" className="brief-nav-highlight" transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 350, damping: 30 }} />}
                     <span className="brief-number font-mono" style={{ backgroundColor: sectionColors[section.id] || "#D8C9F0" }}>
                       {String(index + 1).padStart(
                         2,
