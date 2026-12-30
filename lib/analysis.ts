@@ -1,4 +1,4 @@
-import { getAI } from "@/lib/gemini";
+import { getAI, withGeminiRetry } from "@/lib/gemini";
 import { ANALYSIS_PROMPT } from "@/lib/prompt";
 import { AnalysisResponseSchema } from "@/lib/schema";
 import { reviewAnalysis } from "@/lib/review";
@@ -15,9 +15,10 @@ export async function analyseRequest(originalRequest: string) {
   let lastError = "";
 
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const response = await ai.models.generateContent({
-      model,
-      contents: `
+    const response = await withGeminiRetry(() =>
+  ai.models.generateContent({
+    model,
+    contents: `
 ${ANALYSIS_PROMPT}
 
 ${attempt === 2 ? `PREVIOUS ATTEMPT FAILED:\n${lastError}\nCorrect these issues.` : ""}
@@ -25,10 +26,11 @@ ${attempt === 2 ? `PREVIOUS ATTEMPT FAILED:\n${lastError}\nCorrect these issues.
 ORIGINAL PROJECT DESCRIPTION:
 ${originalRequest}
 `,
-      config: {
-        responseMimeType: "application/json"
-      }
-    });
+    config: {
+      responseMimeType: "application/json"
+    }
+  })
+);
 
     if (!response.text) {
       throw new Error("The analysis engine returned an empty response.");

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import type { AnalysisResponse } from "@/lib/schema";
+import type { DocumentType, GeneratedDocument } from "@/lib/brief-schema";
 
 type FinalBriefProps = {
   request: string;
@@ -10,7 +11,10 @@ type FinalBriefProps = {
   requirements: AnalysisResponse["confirmed"];
   answers: Record<string, string>;
   deliverables: AnalysisResponse["deliverables"];
+  generatedDocument: GeneratedDocument;
   onBack: () => void;
+  onChangeFormat: () => void;
+  onHome: () => void;
 };
 
 type DocumentSection = {
@@ -20,7 +24,13 @@ type DocumentSection = {
   plainText: string;
 };
 
-const sectionColors: Record<string, string> = { overview: "#D8C9F0", objectives: "#F5E6A3", scope: "#C4D5B5", functional: "#C4D5B5", technical: "#C5DDF2", deliverables: "#C5DDF2", constraints: "#F2C4AC", decisions: "#F5E6A3", clarifications: "#D8C9F0", assumptions: "#F2C4AC" };
+const sectionColors = [
+  "#D8C9F0",
+  "#F5E6A3",
+  "#C4D5B5",
+  "#C5DDF2",
+  "#F2C4AC",
+];
 
 const inputClass =
   "w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm leading-relaxed";
@@ -30,7 +40,10 @@ const buttonClass =
 
 function StatusLabel({ text }: { text: string }) {
   return (
-    <span className="brief-status inline-block rounded-full px-3 py-1 text-xs font-medium" data-status={text}>
+    <span
+      className="brief-status inline-block rounded-full px-3 py-1 text-xs font-medium"
+      data-status={text}
+    >
       {text}
     </span>
   );
@@ -46,17 +59,15 @@ function EmptyText({ children }: { children: ReactNode }) {
 
 function RequirementTable({
   items,
-  prefix,
 }: {
   items: AnalysisResponse["confirmed"];
-  prefix: string;
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-sm">
+      <table className="brief-table w-full border-collapse text-left text-sm">
         <thead className="bg-[var(--background)]">
           <tr className="border-y border-[var(--border)]">
-            <th className="px-3 py-3 text-xs font-semibold">
+            <th className="brief-id-column px-3 py-3 text-xs font-semibold">
               ID
             </th>
             <th className="px-3 py-3 text-xs font-semibold">
@@ -69,14 +80,13 @@ function RequirementTable({
         </thead>
 
         <tbody>
-          {items.map((item, index) => (
+          {items.map((item) => (
             <tr
               key={item.id}
               className="border-b border-[var(--border)] align-top"
             >
-              <td className="whitespace-nowrap px-3 py-4 font-mono text-xs text-[var(--muted)]">
-                {prefix}-
-                {String(index + 1).padStart(3, "0")}
+              <td className="brief-id-column whitespace-nowrap px-3 py-4 font-mono text-xs text-[var(--muted)]">
+                {item.id}
               </td>
 
               <td className="min-w-[180px] px-3 py-4">
@@ -95,8 +105,7 @@ function RequirementTable({
 
                   <div className="mt-2 border-l-2 border-[var(--accent)] pl-3">
                     <p className="text-xs leading-relaxed text-[var(--muted)]">
-                      {item.evidence ||
-                        "No source evidence supplied."}
+                      {item.evidence || "No source evidence supplied."}
                     </p>
                   </div>
                 </details>
@@ -113,35 +122,77 @@ function RequirementTable({
   );
 }
 
+// Keep long projects readable without hiding any of the original reviewed scope.
+function CompactList({ items, empty }: { items: { id: string; text: string }[]; empty: string }) {
+  if (!items.length) return <EmptyText>{empty}</EmptyText>;
+  return (
+    <div className="space-y-3">
+      <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed">
+        {items.slice(0, 4).map(item => (
+          <li key={item.id} className="break-words">{item.text}</li>
+        ))}
+      </ul>
+      {items.length > 4 && (
+        <details>
+          <summary className="cursor-pointer text-xs font-semibold text-[var(--accent)]">
+            Show {items.length - 4} more
+          </summary>
+          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed">
+            {items.slice(4).map(item => <li key={item.id} className="break-words">{item.text}</li>)}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function CompactOverview({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <p className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${expanded || text.length <= 240 ? "" : "line-clamp-4"}`}>{text}</p>
+      {text.length > 240 && (
+        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
+          className="mt-2 text-xs font-semibold text-[var(--accent)]">
+          {expanded ? "Show less" : "Read full overview"}
+        </button>
+      )}
+    </>
+  );
+}
+
 export default function FinalBrief({
   request,
   analysis,
   requirements,
   answers,
   deliverables,
+  generatedDocument,
   onBack,
+  onChangeFormat,
+  onHome,
 }: FinalBriefProps) {
   const reducedMotion = useReducedMotion();
   const sidebarRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const [title, setTitle] = useState("Untitled project");
-  const [overview, setOverview] = useState(request);
-  const [objectives, setObjectives] = useState("");
-  const [constraints, setConstraints] = useState("");
-  const [assumptions, setAssumptions] = useState("");
-
+  const sourceRef = useRef<HTMLElement>(null);
+  const [title, setTitle] = useState(generatedDocument.title);
+  const [draftSections, setDraftSections] = useState(generatedDocument.sections);
   const [view, setView] = useState<"quick" | "full">("quick");
+
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
-  const [activeSection, setActiveSection] =
-    useState("overview");
+  const [activeSection, setActiveSection] = useState("section-0");
+  const [analysisTab, setAnalysisTab] = useState("confirmed");
+  const [showAnalysis, setShowAnalysis] = useState(false);
 
-  const [analysisTab, setAnalysisTab] =
-    useState("confirmed");
-
-  const [showAnalysis, setShowAnalysis] =
-    useState(false);
+  const documentTypeLabels: Record<DocumentType, string> = {
+    SRS: "Software Requirements Specification",
+    PRD: "Product Requirements Document",
+    BRD: "Business Requirements Document",
+    GENERAL: "General Project Brief",
+  };
 
   const decisions = [
     ...analysis.questions.map((item) => ({
@@ -177,7 +228,7 @@ export default function FinalBrief({
   function isAnswered(id: string) {
     return Boolean(
       answers[id]?.trim() &&
-      answers[id] !== "Not decided yet"
+        answers[id].trim().toLowerCase() !== "not decided yet"
     );
   }
 
@@ -188,29 +239,6 @@ export default function FinalBrief({
   const unresolved = questions.filter(
     (item) => !isAnswered(item.id)
   );
-
-  const functionalRequirements = requirements.filter(
-    (item) => item.category === "Functionality"
-  );
-
-  const technicalRequirements = requirements.filter(
-    (item) => item.category === "Technical"
-  );
-
-  const otherRequirements = requirements.filter(
-    (item) =>
-      item.category !== "Functionality" &&
-      item.category !== "Technical"
-  );
-
-  const pendingSuggestions =
-    analysis.deliverables.filter(
-      (item) =>
-        item.source !== "confirmed" &&
-        !deliverables.some(
-          (included) => included.id === item.id
-        )
-    );
 
   const analysisCategories = [
     {
@@ -240,557 +268,96 @@ export default function FinalBrief({
     },
   ];
 
-  function getRelatedQuestion(item: {
-    id: string;
-    question: string;
-  }) {
-    const linked = analysis.questions.find(
-      (q) =>
-        q.relatedTo === item.id ||
-        q.text.trim().toLowerCase() ===
-          item.question.trim().toLowerCase()
-    );
-
-    const text = linked?.text || item.question;
-
-    return questions.find(
-      (q) =>
-        q.text.trim().toLowerCase() ===
-        text.trim().toLowerCase()
-    );
+  function updateParagraph(sectionIndex: number, paragraphIndex: number, value: string) {
+    setDraftSections(previous => previous.map((section, index) =>
+      index === sectionIndex
+        ? { ...section, content: section.content.map((paragraph, i) => i === paragraphIndex ? value : paragraph) }
+        : section
+    ));
   }
 
-  const outstandingItems = [
-    ...analysis.ambiguous.map((item) => ({
-      ...item,
-      type: "Ambiguous requirement",
-    })),
-    ...analysis.missing.map((item) => ({
-      ...item,
-      type: "Missing information",
-    })),
-  ];
+  function updateItem(sectionIndex: number, itemIndex: number, value: string) {
+    setDraftSections(previous => previous.map((section, index) =>
+      index === sectionIndex
+        ? { ...section, items: section.items.map((item, i) => i === itemIndex ? { ...item, text: value } : item) }
+        : section
+    ));
+  }
 
-  const sections: DocumentSection[] = [
-    {
-      id: "overview",
-      title: "Project overview",
-      plainText:
-        overview.trim() || "Not yet specified.",
+  function leaveDocument(action: () => void) {
+    const changed = title !== generatedDocument.title || draftSections !== generatedDocument.sections;
+    if (changed && !window.confirm("Going back will discard manual document edits. Continue?")) return;
+    action();
+  }
 
-      content: (
-        <div className="space-y-3">
-          {editing ? (
-            <textarea
-              aria-label="Project overview"
-              value={overview}
-              onChange={(e) =>
-                setOverview(e.target.value)
-              }
-              rows={4}
-              className={inputClass}
-            />
-          ) : (
-            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-              {overview || "Not yet specified."}
-            </p>
-          )}
-
-          <details className="print:hidden">
-            <summary className="cursor-pointer text-xs font-medium text-[var(--accent)]">
-              Original project request
-            </summary>
-            <p className="mt-3 whitespace-pre-wrap break-words border-l-2 border-[var(--border)] pl-3 text-sm text-[var(--muted)]">
-              {request}
-            </p>
-          </details>
-        </div>
-      ),
-    },
-
-    {
-      id: "objectives",
-      title: "Project objectives",
-      plainText:
-        objectives.trim() || "Not yet specified.",
-
-      content: editing ? (
-        <textarea
-          aria-label="Project objectives"
-          value={objectives}
-          onChange={(e) =>
-            setObjectives(e.target.value)
-          }
-          placeholder="Enter the intended project outcomes."
-          rows={3}
-          className={inputClass}
-        />
-      ) : objectives.trim() ? (
-        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-          {objectives}
-        </p>
-      ) : (
-        <EmptyText>Not yet specified.</EmptyText>
-      ),
-    },
-
-    {
-      id: "scope",
-      title: "Scope of work",
-
-      plainText:
-        otherRequirements
-          .map(
-            (item) =>
-              `- ${item.text} (${item.category})`
-          )
-          .join("\n") ||
-        "See the requirements and deliverables sections.",
-
-      content: (
-        <>
-          {otherRequirements.length > 0 ? (
-            <RequirementTable
-              items={otherRequirements}
-              prefix="SR"
-            />
-          ) : (
-            <p className="text-sm leading-relaxed text-[var(--muted)]">
-              The current scope is defined by the
-              requirements and expected deliverables
-              recorded in this document.
-            </p>
-          )}
-        </>
-      ),
-    },
-
-    {
-      id: "functional",
-      title: "Functional requirements",
-
-      plainText:
-        functionalRequirements
-          .map(
-            (item, index) =>
-              `FR-${String(index + 1).padStart(
-                3,
-                "0"
-              )}: ${item.text}\nPriority: ${
-                item.priority || "Not specified"
-              }`
-          )
-          .join("\n\n") ||
-        "No functional requirements recorded.",
-
-      content:
-        functionalRequirements.length > 0 ? (
-          <RequirementTable
-            items={functionalRequirements}
-            prefix="FR"
-          />
-        ) : (
-          <EmptyText>
-            No functional requirements recorded.
-          </EmptyText>
-        ),
-    },
-
-    {
-      id: "technical",
-      title: "Technical and non-functional requirements",
-
-      plainText:
-        technicalRequirements
-          .map(
-            (item, index) =>
-              `TR-${String(index + 1).padStart(
-                3,
-                "0"
-              )}: ${item.text}\nPriority: ${
-                item.priority || "Not specified"
-              }`
-          )
-          .join("\n\n") ||
-        "No confirmed technical requirements recorded.",
-
-      content:
-        technicalRequirements.length > 0 ? (
-          <RequirementTable
-            items={technicalRequirements}
-            prefix="TR"
-          />
-        ) : (
-          <EmptyText>
-            No confirmed technical requirements recorded.
-          </EmptyText>
-        ),
-    },
-
-    {
-      id: "deliverables",
-      title: "Expected deliverables",
-
-      plainText:
-        deliverables
-          .map(
-            (item, index) =>
-              `DL-${String(index + 1).padStart(
-                3,
-                "0"
-              )}: ${item.text}\nCategory: ${
-                item.category
-              }\nStatus: ${
-                item.source === "confirmed"
-                  ? "Identified as confirmed"
-                  : "User approved"
-              }`
-          )
-          .join("\n\n") ||
-        "No deliverables recorded.",
-
-      content:
-        deliverables.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="bg-[var(--background)]">
-                <tr className="border-y border-[var(--border)]">
-                  {[
-                    "ID",
-                    "Deliverable",
-                    "Category",
-                    "Status",
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      className="px-3 py-3 text-xs font-semibold"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-
-              <tbody>
-                {deliverables.map((item, index) => (
-                  <tr
-                    key={item.id}
-                    className="border-b border-[var(--border)] align-top"
-                  >
-                    <td className="whitespace-nowrap px-3 py-4 font-mono text-xs text-[var(--muted)]">
-                      DL-
-                      {String(index + 1).padStart(
-                        3,
-                        "0"
-                      )}
-                    </td>
-
-                    <td className="min-w-[160px] px-3 py-4 leading-relaxed">
-                      {item.text}
-                    </td>
-
-                    <td className="px-3 py-4 text-xs text-[var(--muted)]">
-                      {item.category}
-                    </td>
-
-                    <td className="px-3 py-4">
-                      <StatusLabel
-                        text={
-                          item.source === "confirmed"
-                            ? "Confirmed"
-                            : "Approved"
-                        }
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyText>
-            No deliverables recorded.
-          </EmptyText>
-        ),
-    },
-
-    {
-      id: "constraints",
-      title: "Constraints and dependencies",
-
-      plainText:
-        constraints.trim() || "Not yet specified.",
-
-      content: editing ? (
-        <textarea
-          aria-label="Constraints and dependencies"
-          value={constraints}
-          onChange={(e) =>
-            setConstraints(e.target.value)
-          }
-          placeholder="Enter known budget, timeline, technology or dependency constraints."
-          rows={3}
-          className={inputClass}
-        />
-      ) : constraints.trim() ? (
-        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-          {constraints}
-        </p>
-      ) : (
-        <EmptyText>Not yet specified.</EmptyText>
-      ),
-    },
-
-    {
-      id: "decisions",
-      title: "Outstanding decisions",
-
-      plainText:
-        outstandingItems
-          .map((item) => {
-            const question =
-              getRelatedQuestion(item);
-
-            const answered =
-              question && isAnswered(question.id);
-
-            return [
-              `${item.type}: ${item.text}`,
-              `Reason: ${item.reason}`,
-              `Status: ${
-                answered
-                  ? "Response recorded; review pending"
-                  : "Pending"
-              }`,
-              answered && question
-                ? `Response: ${answers[question.id]}`
-                : "",
-            ]
-              .filter(Boolean)
-              .join("\n");
-          })
-          .join("\n\n") ||
-        "No ambiguous or missing items returned.",
-
-      content: (
-        <div className="divide-y divide-[var(--border)]">
-          {outstandingItems.map((item) => {
-            const question =
-              getRelatedQuestion(item);
-
-            const answered =
-              question && isAnswered(question.id);
-
-            return (
-              <div key={item.id} className="py-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="text-xs font-medium text-[var(--muted)]">
-                    {item.type}
-                  </p>
-
-                  <StatusLabel
-                    text={
-                      answered
-                        ? "Response recorded"
-                        : "Pending"
-                    }
-                  />
-                </div>
-
-                <p className="mt-2 text-sm font-medium leading-relaxed">
-                  {item.text}
-                </p>
-
-                <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
-                  {item.reason}
-                </p>
-
-                {answered && question && (
-                  <div className="mt-3 border-l-2 border-[var(--accent)] pl-3">
-                    <p className="text-xs text-[var(--muted)]">
-                      User response - review pending
-                    </p>
-                    <p className="mt-1 break-words text-sm">
-                      {answers[question.id]}
-                    </p>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {outstandingItems.length === 0 && (
-            <EmptyText>
-              No ambiguous or missing items returned.
-            </EmptyText>
-          )}
-        </div>
-      ),
-    },
-
-    {
-      id: "clarifications",
-      title: "Clarification questions",
-
-      plainText:
-        questions
-          .map(
-            (item, index) =>
-              `Q-${String(index + 1).padStart(
-                3,
-                "0"
-              )}: ${item.text}\nResponse: ${
-                answers[item.id]?.trim() ||
-                "Not answered"
-              }\nStatus: ${
-                isAnswered(item.id)
-                  ? "Response recorded"
-                  : "Pending"
-              }`
-          )
-          .join("\n\n") ||
-        "No clarification questions returned.",
-
-      content: (
-        <div className="divide-y divide-[var(--border)]">
-          {questions.map((item, index) => (
-            <div key={item.id} className="py-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[var(--muted)]">
-                  Q-
-                  {String(index + 1).padStart(
-                    3,
-                    "0"
-                  )}
-                </span>
-
-                <StatusLabel
-                  text={
-                    isAnswered(item.id)
-                      ? "Answered"
-                      : "Pending"
-                  }
-                />
-              </div>
-
-              <p className="mt-2 text-sm font-medium">
-                {item.text}
-              </p>
-
-              <p className="mt-2 break-words text-sm text-[var(--muted)]">
-                {answers[item.id]?.trim() ||
-                  "Not answered"}
-              </p>
-            </div>
-          ))}
-
-          {questions.length === 0 && (
-            <EmptyText>
-              No clarification questions returned.
-            </EmptyText>
-          )}
-        </div>
-      ),
-    },
-
-    {
-      id: "assumptions",
-      title: "Assumptions and recommendations",
-
-      plainText: [
-        "User-entered assumptions:",
-        assumptions.trim() || "None recorded.",
-        "Unapproved recommendations:",
-        pendingSuggestions
-          .map((item) => `- ${item.text}`)
-          .join("\n") || "None recorded.",
-      ].join("\n\n"),
-
-      content: (
-        <div className="space-y-4">
-          <div>
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-              User-entered assumptions
-            </h4>
-
-            {editing ? (
-              <textarea
-                aria-label="Project assumptions"
-                value={assumptions}
-                onChange={(e) =>
-                  setAssumptions(e.target.value)
-                }
-                placeholder="Record assumptions separately from confirmed requirements."
-                rows={3}
-                className={inputClass}
-              />
-            ) : assumptions.trim() ? (
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-                {assumptions}
-              </p>
-            ) : (
-              <EmptyText>
-                No assumptions recorded.
-              </EmptyText>
-            )}
-          </div>
-
-          <div>
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-              Unapproved recommendations
-            </h4>
-
-            {pendingSuggestions.length > 0 ? (
-              <div className="divide-y divide-[var(--border)]">
-                {pendingSuggestions.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <p className="min-w-0 flex-1 text-sm">
-                      {item.text}
-                    </p>
-
-                    <StatusLabel text="Not approved" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyText>
-                No unapproved recommendations recorded.
-              </EmptyText>
-            )}
-          </div>
-        </div>
-      ),
-    },
-  ];
-
-  const visibleSections = sections.filter(
-    (section) => {
-      if (editing) return true;
-
-      if (section.id === "technical") {
-        return technicalRequirements.length > 0;
-      }
-
-      if (section.id === "constraints") {
-        return Boolean(constraints.trim());
-      }
-
-      if (section.id === "assumptions") {
-        return (
-          Boolean(assumptions.trim()) ||
-          pendingSuggestions.length > 0
-        );
-      }
-
-      return true;
-    }
+  const overviewSection = draftSections.find(section =>
+    /overview|executive summary|introduction|background/i.test(section.heading)
   );
+  const generatedOverview = overviewSection
+    ? [...overviewSection.content, ...overviewSection.items.map(item => item.text)].filter(text => text.trim()).join("\n\n")
+    : "";
+
+  // Display the sections returned for the selected document type, not a fixed template.
+  const sections: DocumentSection[] = draftSections.map((section, sectionIndex) => ({
+    // Use our own unique DOM ID; keep all API source IDs unchanged.
+    id: `section-${sectionIndex}`,
+    title: section.heading,
+    plainText: [
+      ...section.content.filter(text => text.trim()),
+      ...section.items.filter(item => item.text.trim()).map(item =>
+        `${item.id ? `${item.id}: ` : ""}${item.text}${item.sourceIds.length ? `\nSource IDs: ${item.sourceIds.join(", ")}` : ""}`
+      ),
+    ].join("\n\n") || "No content recorded.",
+    content: (
+      <div className="space-y-4">
+        {section.content.map((paragraph, index) => (
+          editing ? (
+            <textarea
+              key={index}
+              aria-label={`${section.heading}, paragraph ${index + 1}`}
+              className={inputClass}
+              rows={Math.min(10, Math.max(3, Math.ceil(paragraph.length / 85)))}
+              value={paragraph}
+              onChange={event => updateParagraph(sectionIndex, index, event.target.value)}
+            />
+          ) : paragraph.trim() ? (
+            <p key={index} className="whitespace-pre-wrap break-words text-sm leading-relaxed">{paragraph}</p>
+          ) : null
+        ))}
+        {section.items.length > 0 && (
+          <div className="divide-y divide-[var(--border)]">
+            {section.items.map((item, index) => (
+              editing || item.text.trim() ? (
+                <div key={index} className="py-3">
+                  {item.id && <span className="mb-1 block font-mono text-xs text-[var(--muted)]">{item.id}</span>}
+                  {editing ? (
+                    <textarea
+                      aria-label={`${section.heading}, item ${index + 1}`}
+                      className={inputClass}
+                      rows={3}
+                      value={item.text}
+                      onChange={event => updateItem(sectionIndex, index, event.target.value)}
+                    />
+                  ) : (
+                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{item.text}</p>
+                  )}
+                  {item.sourceIds.length > 0 && (
+                    <p className="mt-2 break-words text-xs text-[var(--muted)]">Source: {item.sourceIds.join(", ")}</p>
+                  )}
+                </div>
+              ) : null
+            ))}
+          </div>
+        )}
+        {!editing && !section.content.some(text => text.trim()) && !section.items.some(item => item.text.trim()) && (
+          <EmptyText>No content recorded for this section.</EmptyText>
+        )}
+      </div>
+    ),
+  }));
 
   // Track the visible document section without moving the page.
-  const visibleSectionKey = visibleSections.map((section) => section.id).join(",");
+  const sectionKey = sections.map((section) => section.id).join(",");
 
   useEffect(() => {
     if (view !== "full") return;
@@ -830,7 +397,7 @@ export default function FinalBrief({
       observer.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [visibleSectionKey, showAnalysis, analysisTab, view]);
+  }, [sectionKey, showAnalysis, analysisTab, view]);
 
   // Scroll only the navigation container, never the main document.
   useEffect(() => {
@@ -861,7 +428,7 @@ export default function FinalBrief({
       window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", revealActive);
     };
-  }, [activeSection, view, visibleSectionKey]);
+  }, [activeSection, view, sectionKey]);
 
   function navigateToSection(id: string) {
     setActiveSection(id);
@@ -874,18 +441,28 @@ export default function FinalBrief({
       });
   }
 
+  useEffect(() => {
+    if (view === "full" && showAnalysis) {
+      const frame = window.requestAnimationFrame(() => sourceRef.current?.scrollIntoView({
+        behavior: reducedMotion ? "instant" : "smooth",
+        block: "start",
+      }));
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [showAnalysis, view, analysisTab, reducedMotion]);
+
   function buildBrief() {
     return [
-      title.trim() || "Untitled project",
-      "PROJECT DEFINITION DOCUMENT",
-      "Version: 0.1",
-      "Status: Working draft",
-      ...visibleSections.map(
+      title.trim() || generatedDocument.title,
+      documentTypeLabels[generatedDocument.documentType],
+      `Version: ${generatedDocument.version}`,
+      `Status: ${generatedDocument.status}`,
+
+      ...sections.map(
         (section, index) =>
-          `${index + 1}. ${section.title}\n\n${
-            section.plainText
-          }`
+          `${index + 1}. ${section.title}\n\n${section.plainText}`
       ),
+
       "Prepared with BriefReady.",
       "AI-generated working draft. Requirements and user responses require review before final approval.",
     ].join("\n\n");
@@ -893,9 +470,7 @@ export default function FinalBrief({
 
   async function copyBrief() {
     try {
-      await navigator.clipboard.writeText(
-        buildBrief()
-      );
+      await navigator.clipboard.writeText(buildBrief());
 
       setCopied(true);
       setCopyError(false);
@@ -911,7 +486,6 @@ export default function FinalBrief({
       return (
         <RequirementTable
           items={analysis.confirmed}
-          prefix="SRC"
         />
       );
     }
@@ -922,17 +496,13 @@ export default function FinalBrief({
           key={item.id}
           className="border-b border-[var(--border)] py-4"
         >
-          <p className="text-sm font-medium">
-            {item.text}
-          </p>
+          <p className="text-sm font-medium"><span className="mr-2 font-mono text-xs text-[var(--muted)]">{item.id}</span>{item.text}</p>
 
           <p className="mt-2 text-xs text-[var(--muted)]">
             {item.reason}
           </p>
 
-          <p className="mt-2 text-sm">
-            {item.question}
-          </p>
+          <p className="mt-2 text-sm">{item.question}</p>
 
           <details className="mt-2">
             <summary className="cursor-pointer text-xs text-[var(--accent)]">
@@ -953,17 +523,13 @@ export default function FinalBrief({
           key={item.id}
           className="border-b border-[var(--border)] py-4"
         >
-          <p className="text-sm font-medium">
-            {item.text}
-          </p>
+          <p className="text-sm font-medium"><span className="mr-2 font-mono text-xs text-[var(--muted)]">{item.id}</span>{item.text}</p>
 
           <p className="mt-2 text-xs text-[var(--muted)]">
             {item.category} | {item.reason}
           </p>
 
-          <p className="mt-2 text-sm">
-            {item.question}
-          </p>
+          <p className="mt-2 text-sm">{item.question}</p>
         </div>
       ));
     }
@@ -975,7 +541,7 @@ export default function FinalBrief({
           className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] py-4"
         >
           <div className="min-w-0 flex-1">
-            <p className="text-sm">{item.text}</p>
+            <p className="text-sm"><span className="mr-2 font-mono text-xs text-[var(--muted)]">{item.id}</span>{item.text}</p>
 
             <p className="mt-1 text-xs text-[var(--muted)]">
               {item.category} | Source: {item.source}
@@ -985,8 +551,7 @@ export default function FinalBrief({
           <StatusLabel
             text={
               deliverables.some(
-                (included) =>
-                  included.id === item.id
+                (included) => included.id === item.id
               )
                 ? "Included"
                 : "Not approved"
@@ -1001,9 +566,7 @@ export default function FinalBrief({
         key={item.id}
         className="border-b border-[var(--border)] py-4"
       >
-        <p className="text-sm font-medium">
-          {item.text}
-        </p>
+        <p className="text-sm font-medium"><span className="mr-2 font-mono text-xs text-[var(--muted)]">{item.id}</span>{item.text}</p>
 
         <p className="mt-2 text-xs text-[var(--muted)]">
           Importance: {item.importance}
@@ -1014,24 +577,23 @@ export default function FinalBrief({
 
   return (
     <section className="brief-workspace mx-auto max-w-7xl px-4 pb-12 pt-3 sm:px-6">
-
       {/* Workspace toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4 print:hidden">
-        <button
-          onClick={onBack}
-          className="text-sm font-medium text-[var(--muted)] hover:text-[var(--foreground)]"
-        >
-          Back to scope review
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={onHome} className={buttonClass}>Back to homepage</button>
+          <button onClick={() => leaveDocument(onBack)} className={buttonClass}>Back to review</button>
+          <button onClick={() => leaveDocument(onChangeFormat)} className={buttonClass}>Change format</button>
+        </div>
 
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => { setView("full"); setShowAnalysis(view === "quick" || !showAnalysis); }}
+            onClick={() => {
+              setView("full");
+              setShowAnalysis(view === "quick" || !showAnalysis);
+            }}
             className={buttonClass}
           >
-            {showAnalysis
-              ? "Close analysis"
-              : "View source analysis"}
+            {view === "full" && showAnalysis ? "Close analysis" : "View source analysis"}
           </button>
 
           <button
@@ -1072,95 +634,134 @@ export default function FinalBrief({
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">
-            {title.trim() || "Untitled project"}
+            {title.trim() || generatedDocument.title}
           </h1>
 
-          <StatusLabel text="Working draft" />
+          <StatusLabel text={generatedDocument.status} />
         </div>
 
         <p className="mt-2 text-xs text-[var(--muted)]">
-          Version 0.1 | Working draft
+          {documentTypeLabels[generatedDocument.documentType]} |
+          Version {generatedDocument.version}
         </p>
       </div>
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div role="group" aria-label="Brief view" className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
-          {([['quick', 'Quick brief'], ['full', 'Detailed document']] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={view === id} disabled={editing && id === 'quick'} onClick={() => setView(id)} className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-40 ${view === id ? 'brief-copy' : 'text-[var(--muted)]'}`}>{label}</button>
+          {([["quick", "Quick brief"], ["full", "Detailed document"]] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={view === id} disabled={editing && id === "quick"}
+              onClick={() => { setView(id); setShowAnalysis(false); }}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-40 ${view === id ? "brief-copy" : "text-[var(--muted)]"}`}>
+              {label}
+            </button>
           ))}
         </div>
-        <p className="text-xs text-[var(--muted)]">{view === 'quick' ? 'Essentials at a glance' : 'Complete scope and source details'}</p>
+        <p className="text-xs text-[var(--muted)]">{view === "quick" ? "Essentials at a glance" : "Complete generated document"}</p>
       </div>
-      {view === 'quick' && (
-        <motion.div initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : 0.2 }} className="mx-auto max-w-5xl space-y-4 print:hidden">
+      {view === "quick" && (
+        <motion.div initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reducedMotion ? 0 : 0.2 }} className="mx-auto max-w-5xl space-y-4 print:hidden">
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            {[[requirements.length, 'Requirements', '#C4D5B5'], [deliverables.length, 'Deliverables', '#C5DDF2'], [unresolved.length, 'Open decisions', '#F5E6A3']].map(([count, label, color]) => (
-              <div key={label} className="min-w-0 rounded-xl p-3 sm:p-4" style={{ backgroundColor: String(color), color: '#30362d' }}><p className="text-2xl font-bold">{count}</p><p className="break-words text-xs font-medium">{label}</p></div>
+            {[
+              { count: requirements.length, label: "Requirements", color: "#C4D5B5" },
+              { count: deliverables.length, label: "Deliverables", color: "#C5DDF2" },
+              { count: unresolved.length, label: "Open decisions", color: "#F5E6A3" },
+            ].map(({ count, label, color }) => (
+              <div key={label} className="min-w-0 rounded-xl p-3 text-[#30362d] sm:p-4" style={{ backgroundColor: color }}>
+                <p className="text-2xl font-bold">{count}</p>
+                <p className="break-words text-xs font-medium">{label}</p>
+              </div>
             ))}
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
-            <h2 className="mb-2 text-sm font-semibold">Project overview</h2>
-            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{overview.trim() || 'Not yet specified.'}</p>
-            {objectives.trim() && <p className="mt-3 whitespace-pre-wrap break-words text-sm"><strong>Objectives: </strong>{objectives}</p>}
-            {constraints.trim() && <p className="mt-3 whitespace-pre-wrap break-words text-sm"><strong>Constraints: </strong>{constraints}</p>}
+            <h2 className="mb-2 text-sm font-semibold">{generatedOverview ? overviewSection?.heading : "Original project request"}</h2>
+            <CompactOverview text={generatedOverview || request} />
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-              <h2 className="mb-3 font-semibold">What needs to be built</h2>
-              {requirements.length ? <ul className="space-y-2 text-sm">{requirements.map(item => <li key={item.id} className="flex items-start gap-2 break-words"><span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8ba577]"/><span className="min-w-0 break-words">{item.text}</span></li>)}</ul> : <EmptyText>No requirements recorded.</EmptyText>}
+              <h2 className="mb-3 font-semibold">Reviewed requirements</h2>
+              <CompactList items={requirements} empty="No requirements recorded." />
             </div>
             <div className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-              <h2 className="mb-3 font-semibold">Expected deliverables</h2>
-              {deliverables.length ? <ul className="space-y-2 text-sm">{deliverables.map(item => <li key={item.id} className="flex items-start gap-2"><span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8eafd1]"/><span className="min-w-0 break-words">{item.text}</span></li>)}</ul> : <EmptyText>No deliverables recorded.</EmptyText>}
+              <h2 className="mb-3 font-semibold">Included deliverables</h2>
+              <CompactList items={deliverables} empty="No deliverables included." />
             </div>
           </div>
-          {unresolved.length > 0 && <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" style={{ borderLeft: '4px solid #d6b75d' }}>
-            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Needs your attention</h2><button onClick={onBack} className="text-xs font-semibold text-[var(--accent)]">Review decisions</button></div>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">{unresolved.map(item => <li key={item.id} className="break-words">{item.text}</li>)}</ul>
-          </div>}
-          {resolved.length > 0 && <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"><summary className="cursor-pointer text-sm font-semibold">Recorded decisions ({resolved.length})</summary><p className="mt-2 text-xs text-[var(--muted)]">Responses recorded; review pending.</p><dl className="mt-3 space-y-3 text-sm">{resolved.map(item => <div key={item.id}><dt className="text-xs text-[var(--muted)]">{item.text}</dt><dd className="mt-1 break-words">{answers[item.id]}</dd></div>)}</dl></details>}
-          <div className="flex flex-wrap items-center justify-between gap-3 py-2"><p className="text-xs text-[var(--muted)]">Working draft · Review before approval.</p><button onClick={() => setView('full')} className={buttonClass}>View detailed document →</button></div>
+          {unresolved.length > 0 && (
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" style={{ borderLeft: "4px solid #d6b75d" }}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">Needs your attention</h2>
+                <button onClick={() => leaveDocument(onBack)} className="text-xs font-semibold text-[var(--accent)]">Review decisions</button>
+              </div>
+              <CompactList items={unresolved} empty="No unresolved decisions recorded." />
+            </div>
+          )}
+          {resolved.length > 0 && (
+            <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+              <summary className="cursor-pointer text-sm font-semibold">Recorded decisions ({resolved.length})</summary>
+              <p className="mt-2 text-xs text-[var(--muted)]">Responses recorded; review pending.</p>
+              <dl className="mt-3 space-y-3 text-sm">
+                {resolved.map(item => <div key={item.id}><dt className="text-xs text-[var(--muted)]">{item.text}</dt><dd className="mt-1 break-words">{answers[item.id]}</dd></div>)}
+              </dl>
+            </details>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+            <p className="text-xs text-[var(--muted)]">Scope counts and lists reflect your review, not later manual document edits. Review the draft before approval.</p>
+            <button onClick={() => setView("full")} className={buttonClass}>View detailed document →</button>
+          </div>
         </motion.div>
       )}
-      {/* Document layout */}
-      <div className={`${view === "quick" ? "hidden" : "grid"} items-start gap-6 lg:grid-cols-[210px_minmax(0,1fr)] print:!block`}>
 
+      {/* Keep detailed content mounted so PDF includes every section. */}
+      <div className={`brief-layout ${view === "quick" ? "hidden" : "grid"} items-start gap-6 lg:grid-cols-[210px_minmax(0,1fr)]`}>
         {/* Navigation sidebar */}
         <aside className="brief-sidebar min-w-0 rounded-2xl p-3 print:hidden lg:sticky lg:top-5">
-
           <div ref={sidebarRef} className="min-w-0 lg:max-h-[85vh] lg:overflow-y-auto lg:overflow-x-hidden lg:pr-1">
-
             <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-[var(--muted)]">
               Document contents
             </p>
 
             <nav ref={navRef} aria-label="Document contents" className="flex min-w-0 gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible">
-              {visibleSections.map(
-                (section, index) => (
-                  <button
-                    key={section.id}
-                    onClick={() =>
-                      navigateToSection(section.id)
-                    }
-                    aria-current={activeSection === section.id ? "location" : undefined}
-                    className={`brief-nav relative isolate flex shrink-0 items-start gap-2 rounded-lg px-2 py-2.5 text-left text-xs leading-relaxed lg:w-full lg:min-w-0 ${
-                      activeSection === section.id
-                        ? "border-l-2 border-[var(--accent)] bg-[var(--surface)] font-semibold"
-                        : "border-l-2 border-transparent text-[var(--muted)] hover:bg-[var(--surface)]"
-                    }`}
-                  >
-                    {activeSection === section.id && <motion.span layoutId="brief-nav-highlight" className="brief-nav-highlight" transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 350, damping: 30 }} />}
-                    <span className="brief-number font-mono" style={{ backgroundColor: sectionColors[section.id] || "#D8C9F0" }}>
-                      {String(index + 1).padStart(
-                        2,
-                        "0"
-                      )}
-                    </span>
+              {sections.map((section, index) => (
+                <button
+                  key={section.id}
+                  onClick={() => navigateToSection(section.id)}
+                  aria-current={
+                    activeSection === section.id
+                      ? "location"
+                      : undefined
+                  }
+                  className={`brief-nav relative isolate flex shrink-0 items-start gap-2 rounded-lg px-2 py-2.5 text-left text-xs leading-relaxed max-w-[16rem] lg:w-full lg:max-w-none lg:min-w-0 ${
+                    activeSection === section.id
+                      ? "border-l-2 border-[var(--accent)] bg-[var(--surface)] font-semibold"
+                      : "border-l-2 border-transparent text-[var(--muted)] hover:bg-[var(--surface)]"
+                  }`}
+                >
+                  {activeSection === section.id && (
+                    <motion.span
+                      layoutId="brief-nav-highlight"
+                      className="brief-nav-highlight"
+                      transition={reducedMotion ? { duration: 0 } : {
+                        type: "spring",
+                        stiffness: 350,
+                        damping: 30,
+                      }}
+                    />
+                  )}
 
-                    <span className="min-w-0 whitespace-normal break-words lg:flex-1">{section.title}</span>
-                  </button>
-                )
-              )}
+                  <span
+                    className="brief-number font-mono"
+                    style={{
+                      backgroundColor:
+                        sectionColors[index % sectionColors.length],
+                    }}
+                  >
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+
+                  <span className="min-w-0 whitespace-normal break-words lg:flex-1">{section.title}</span>
+                </button>
+              ))}
             </nav>
 
             <div className="mt-5 hidden border-t border-[var(--border)] pt-5 lg:block">
@@ -1205,31 +806,25 @@ export default function FinalBrief({
                     {label}
                   </span>
 
-                  <span className="font-semibold">
-                    {value}
-                  </span>
+                  <span className="font-semibold">{value}</span>
                 </div>
               ))}
             </div>
-
           </div>
         </aside>
 
         {/* Main document */}
         <div className="min-w-0 space-y-5">
-
           {/* Source analysis panel */}
           {showAnalysis && (
-            <section className="brief-source rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 print:hidden sm:p-6">
+            <section ref={sourceRef} className="brief-source scroll-mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 print:hidden sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">
                   Source analysis
                 </h2>
 
                 <button
-                  onClick={() =>
-                    setShowAnalysis(false)
-                  }
+                  onClick={() => setShowAnalysis(false)}
                   className="text-sm text-[var(--muted)]"
                 >
                   Close
@@ -1238,17 +833,15 @@ export default function FinalBrief({
 
               <p className="mt-2 text-xs text-[var(--muted)]">
                 Original analysis returned by the API.
-                Scope edits are reflected in the project
-                document below.
+                This is the source material used to generate
+                the document.
               </p>
 
               <div className="mt-4 flex gap-4 overflow-x-auto border-b border-[var(--border)]">
                 {analysisCategories.map((item) => (
                   <button
                     key={item.id}
-                    onClick={() =>
-                      setAnalysisTab(item.id)
-                    }
+                    onClick={() => setAnalysisTab(item.id)}
                     className={`shrink-0 border-b-2 pb-3 text-xs font-medium ${
                       analysisTab === item.id
                         ? "border-[var(--accent)]"
@@ -1261,21 +854,28 @@ export default function FinalBrief({
               </div>
 
               <AnimatePresence mode="wait">
-              <motion.div key={analysisTab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }} className="mt-4">
-                {analysisCategories.find(
-                  (item) => item.id === analysisTab
-                )?.count === 0 ? (
-                  <EmptyText>
-                    No items returned in this category.
-                  </EmptyText>
-                ) : (
-                  renderAnalysis()
-                )}
-              </motion.div>
+                <motion.div
+                  key={analysisTab}
+                  initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.2 }}
+                  className="mt-4"
+                >
+                  {analysisCategories.find(
+                    (item) => item.id === analysisTab
+                  )?.count === 0 ? (
+                    <EmptyText>
+                      No items returned in this category.
+                    </EmptyText>
+                  ) : (
+                    renderAnalysis()
+                  )}
+                </motion.div>
               </AnimatePresence>
 
               <button
-                onClick={onBack}
+                onClick={() => leaveDocument(onBack)}
                 className={`${buttonClass} mt-4`}
               >
                 Return to scope review
@@ -1283,30 +883,31 @@ export default function FinalBrief({
             </section>
           )}
 
+          {editing && (
+            <p className="rounded-lg border border-[var(--border)] p-3 text-xs text-[var(--muted)] print:hidden">
+              Edit the document wording here. The original analysis and source references remain unchanged; review edited claims before sharing. Finish editing before exporting.
+            </p>
+          )}
           <article
             id="brief-document"
             className="brief-paper min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8 lg:p-10"
           >
-
             {/* Formal document title */}
             <div className="brief-cover rounded-xl border-b border-[var(--border)] p-5 pb-7">
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--muted)]">
-                Project definition document
+                {documentTypeLabels[generatedDocument.documentType]}
               </p>
 
               {editing ? (
                 <input
                   aria-label="Project title"
                   value={title}
-                  onChange={(e) =>
-                    setTitle(e.target.value)
-                  }
+                  onChange={(e) => setTitle(e.target.value)}
                   className={`${inputClass} mt-4 text-xl font-bold`}
                 />
               ) : (
                 <h2 className="mt-4 break-words text-2xl font-bold tracking-tight sm:text-3xl">
-                  {title.trim() ||
-                    "Untitled project"}
+                  {title.trim() || generatedDocument.title}
                 </h2>
               )}
 
@@ -1316,7 +917,7 @@ export default function FinalBrief({
                     Document version
                   </dt>
                   <dd className="mt-1 font-medium">
-                    0.1
+                    {generatedDocument.version}
                   </dd>
                 </div>
 
@@ -1325,7 +926,7 @@ export default function FinalBrief({
                     Document status
                   </dt>
                   <dd className="mt-1 font-medium">
-                    Working draft
+                    {generatedDocument.status}
                   </dd>
                 </div>
 
@@ -1340,20 +941,23 @@ export default function FinalBrief({
               </dl>
             </div>
 
-            {/* Numbered document sections */}
-            {visibleSections.map(
-              (section, index) => (
+            {/* Generated document sections */}
+            {sections.length > 0 ? (
+              sections.map((section, index) => (
                 <section
                   key={section.id}
                   id={`document-${section.id}`}
                   className="brief-section scroll-mt-6 border-b border-[var(--border)] py-7"
                 >
                   <h3 className="mb-4 flex items-start gap-3 text-base font-bold leading-snug sm:text-lg">
-                    <span className="brief-number font-mono text-sm" style={{ backgroundColor: sectionColors[section.id] || "#D8C9F0" }}>
-                      {String(index + 1).padStart(
-                        2,
-                        "0"
-                      )}
+                    <span
+                      className="brief-number font-mono text-sm"
+                      style={{
+                        backgroundColor:
+                          sectionColors[index % sectionColors.length],
+                      }}
+                    >
+                      {String(index + 1).padStart(2, "0")}
                     </span>
 
                     <span>{section.title}</span>
@@ -1361,7 +965,13 @@ export default function FinalBrief({
 
                   {section.content}
                 </section>
-              )
+              ))
+            ) : (
+              <div className="py-10">
+                <EmptyText>
+                  The generated document contains no sections.
+                </EmptyText>
+              </div>
             )}
 
             {/* Document footer */}
@@ -1371,13 +981,15 @@ export default function FinalBrief({
                   BriefReady | Project documentation
                 </span>
 
-                <span>Version 0.1</span>
+                <span>
+                  Version {generatedDocument.version}
+                </span>
               </div>
 
               <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
                 AI-generated working draft. Source analysis and
-                recorded responses must be verified
-                before formal project approval.
+                recorded responses must be verified before
+                formal project approval.
               </p>
             </div>
           </article>
@@ -1386,36 +998,171 @@ export default function FinalBrief({
 
       <style jsx global>{`
         @media screen {
-          .brief-workspace { --brief-purple: #7255a2; --brief-lavender: #eee6fa; --brief-panel: #faf7ff; }
-          .brief-hero { background: linear-gradient(110deg,#e8ddfa,#fff1c4 65%,#f8dccc); color:#30362d; }
-          .brief-hero p { color:#585060; }
-          .brief-sidebar { background:var(--brief-panel); border:1px solid var(--border); }
-          .brief-nav { transition: color .2s, transform .2s; }
-          .brief-nav:hover { background-color:var(--brief-lavender); }
-          .brief-nav-highlight { position:absolute; inset:0; z-index:-1; border-radius:8px; background:var(--brief-lavender); }
-          .brief-number { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; min-width:30px; padding:4px 6px; border-radius:7px; color:#30362d; }
-          .brief-paper { box-shadow:0 8px 28px #7255a210; border-top:4px solid #b7a0df; }
-          .brief-cover { background:linear-gradient(115deg,#f1eafa,#f9f4df); color:#30362d; }
-          .brief-cover dt,.brief-cover p { color:#60566b; }
-          .brief-cover input { color:var(--foreground); }
-          .brief-copy { background:#d8c9f0; color:#39265c; }
-          .brief-workspace button { transition:background-color .2s, color .2s, box-shadow .2s, transform .2s; }
-          .brief-workspace button:not(:disabled):active { transform:scale(.98); }
-          .brief-status { background:#d8c9f0; color:#39265c; }
-          .brief-status[data-status="Pending"],.brief-status[data-status="Working draft"] { background:#f5e6a3; color:#51420e; }
-          .brief-status[data-status="Confirmed"],.brief-status[data-status="Approved"],.brief-status[data-status="Answered"],.brief-status[data-status="Included"] { background:#c4d5b5; color:#30362d; }
-          .brief-status[data-status="Not approved"] { background:#f2c4ac; color:#633b29; }
-          .brief-paper thead { background:var(--brief-lavender); }
-          .brief-source { border-top:3px solid #b7a0df; }
-          [data-theme="dark"] .brief-workspace { --brief-panel:#30362d; --brief-lavender:#49405b; }
-          [data-theme="dark"] .brief-hero { background:linear-gradient(110deg,#42364f,#45432e,#49382f); color:#f1ede2; }
-          [data-theme="dark"] .brief-hero p { color:#ded4e5; }
-          [data-theme="dark"] .brief-cover { background:linear-gradient(110deg,#3e354b,#3e4032); color:#f1ede2; }
-          [data-theme="dark"] .brief-cover dt,[data-theme="dark"] .brief-cover p { color:#d6cce0; }
+          .brief-workspace {
+            --brief-purple: #7255a2;
+            --brief-lavender: #eee6fa;
+            --brief-panel: #faf7ff;
+          }
+
+          .brief-hero {
+            background: linear-gradient(
+              110deg,
+              #e8ddfa,
+              #fff1c4 65%,
+              #f8dccc
+            );
+            color: #30362d;
+          }
+
+          .brief-hero p {
+            color: #585060;
+          }
+
+          .brief-sidebar {
+            background: var(--brief-panel);
+            border: 1px solid var(--border);
+          }
+
+          .brief-nav {
+            transition: color 0.2s, transform 0.2s;
+          }
+
+          .brief-nav:hover {
+            background-color: var(--brief-lavender);
+          }
+
+          .brief-nav-highlight {
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            border-radius: 8px;
+            background: var(--brief-lavender);
+          }
+
+          .brief-number {
+            display: inline-flex;
+            flex-shrink: 0;
+            align-items: center;
+            justify-content: center;
+            min-width: 30px;
+            padding: 4px 6px;
+            border-radius: 7px;
+            color: #30362d;
+          }
+
+          .brief-paper {
+            box-shadow: 0 8px 28px #7255a210;
+            border-top: 4px solid #b7a0df;
+          }
+
+          .brief-cover {
+            background: linear-gradient(
+              115deg,
+              #f1eafa,
+              #f9f4df
+            );
+            color: #30362d;
+          }
+
+          .brief-cover dt,
+          .brief-cover p {
+            color: #60566b;
+          }
+
+          .brief-cover input {
+            color: var(--foreground);
+          }
+
+          .brief-copy {
+            background: #d8c9f0;
+            color: #39265c;
+          }
+
+          .brief-workspace button {
+            transition:
+              background-color 0.2s,
+              color 0.2s,
+              box-shadow 0.2s,
+              transform 0.2s;
+          }
+
+          .brief-workspace button:not(:disabled):active {
+            transform: scale(0.98);
+          }
+
+          .brief-status {
+            background: #d8c9f0;
+            color: #39265c;
+          }
+
+          .brief-status[data-status="Pending"],
+          .brief-status[data-status="Working draft"],
+          .brief-status[data-status="Working Draft"] {
+            background: #f5e6a3;
+            color: #51420e;
+          }
+
+          .brief-status[data-status="Confirmed"],
+          .brief-status[data-status="Approved"],
+          .brief-status[data-status="Answered"],
+          .brief-status[data-status="Included"] {
+            background: #c4d5b5;
+            color: #30362d;
+          }
+
+          .brief-status[data-status="Not approved"] {
+            background: #f2c4ac;
+            color: #633b29;
+          }
+
+          .brief-paper thead {
+            background: var(--brief-lavender);
+          }
+
+          .brief-source {
+            border-top: 3px solid #b7a0df;
+          }
+
+          [data-theme="dark"] .brief-workspace {
+            --brief-panel: #30362d;
+            --brief-lavender: #49405b;
+          }
+
+          [data-theme="dark"] .brief-hero {
+            background: linear-gradient(
+              110deg,
+              #42364f,
+              #45432e,
+              #49382f
+            );
+            color: #f1ede2;
+          }
+
+          [data-theme="dark"] .brief-hero p {
+            color: #ded4e5;
+          }
+
+          [data-theme="dark"] .brief-cover {
+            background: linear-gradient(
+              110deg,
+              #3e354b,
+              #3e4032
+            );
+            color: #f1ede2;
+          }
+
+          [data-theme="dark"] .brief-cover dt,
+          [data-theme="dark"] .brief-cover p {
+            color: #d6cce0;
+          }
         }
+
         @media (prefers-reduced-motion: reduce) {
-          .brief-workspace button { transition:none; }
+          .brief-workspace button {
+            transition: none;
+          }
         }
+
         @media print {
           @page {
             size: A4;
@@ -1425,6 +1172,9 @@ export default function FinalBrief({
           html,
           body {
             background: white !important;
+            color: #222 !important;
+            min-height: 0 !important;
+            height: auto !important;
           }
 
           body * {
@@ -1436,24 +1186,62 @@ export default function FinalBrief({
             visibility: visible;
             color: #222 !important;
             background: transparent !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
+          }
+
+          .brief-layout {
+            display: block !important;
+          }
+
+          .brief-workspace {
+            padding: 0 !important;
+            margin: 0 !important;
+            max-width: none !important;
           }
 
           #brief-document {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            padding: 0;
-            border: none;
-            box-shadow: none;
+            position: static !important;
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+            overflow: visible !important;
           }
 
-          #brief-document table {
-            width: 100%;
+          #brief-document .brief-id-column {
+            display: none !important;
           }
 
-          #brief-document tr {
-            break-inside: avoid;
+          #brief-document .brief-table {
+            width: 100% !important;
+            table-layout: fixed !important;
+            border-collapse: collapse !important;
+          }
+
+          #brief-document .brief-table th,
+          #brief-document .brief-table td {
+            min-width: 0 !important;
+            max-width: none !important;
+            padding: 8px 6px !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            word-break: normal !important;
+            vertical-align: top !important;
+          }
+
+          #brief-document .brief-table th {
+            font-weight: 700 !important;
+            border-bottom: 1px solid #999 !important;
+          }
+
+          #brief-document .brief-table td {
+            border-bottom: 1px solid #ddd !important;
+          }
+
+          #brief-document .brief-section {
+            break-inside: auto;
           }
 
           #brief-document h2,
@@ -1464,6 +1252,17 @@ export default function FinalBrief({
 
           #brief-document thead {
             display: table-header-group;
+          }
+
+          #brief-document tr {
+            break-inside: avoid;
+          }
+
+          #brief-document p,
+          #brief-document span,
+          #brief-document dd {
+            overflow-wrap: anywhere !important;
+            word-break: normal !important;
           }
 
           #brief-document .overflow-x-auto {
